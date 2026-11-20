@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Simulator companion: test a feature or bug on the iOS and watchOS simulators, outside the project.
+
+  companion workspaces                         list workspaces
+  companion new NAME --project PATH [...]      create a workspace for one feature or bug
+  companion bind WS --session ID [--agent A]   send the side chat's outbox to that main session
+  companion open WS [--port N] [--no-browser]  start (or find) the workspace's page and print its address
+  companion stop WS                            stop the page's server
+  companion cases WS                           list the automated cases
+  companion run WS (CASE ... | --all)          run cases without the page; prints the run folder
+  companion env WS [RUN_DIR]                   shell exports for driving the simulators by hand
+  companion outbox [--session ID] add|list|mark ...
+  companion new-pack NAME                      start a pack for a project's probes and procedures
+  companion doctor [WS]                        check the installation and a workspace
+
+WS is a workspace name (under the data folder) or a path.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT/"engine"), str(ROOT/"engine"/"chat")]
+import handoff  # noqa: E402
+import paths  # noqa: E402
+import simulator_lock  # noqa: E402
+import workspace as workspaces  # noqa: E402
+
+AGENTS = {
+    # Verified: kiro-cli 3.5. Other CLIs work through --chat-command with a non-interactive mode.
+    "kiro-cli": ["kiro-cli", "chat", "--no-interactive", "--trust-all-tools", "--trust-workspace", "--wrap", "never", "{prompt}"],
+}
+HOOK = Path.home()/".kiro"/"hooks"/"simulator-companion-handoff.json"
+
+
+def fail(message):
+    sys.exit(f"companion: {message}")
+
+
+def runner(workspace, *args, **options):
+    return subprocess.run([sys.executable, str(paths.ENGINE/"flow_runner.py"), *args],
+                          env=dict(os.environ, COMPANION_WORKSPACE=str(workspace.directory)), **options)
+
+
+# Workspaces
+
+def command_workspaces(args):
+    found = workspaces.all_workspaces()
+    if not found:
+        print(f"No workspaces in {paths.WORKSPACES}. Create one with `companion new`.")
+    for workspace in found:
+        server = server_state(workspace)
+        print(f"{workspace.name:<28} {workspace.title}" + (f"  · {server['url']}" if server else ""))
+
+
+def command_new(args):
+    directory = Path(args.dir).expanduser() if args.dir else paths.WORKSPACES/args.name
+    if (directory/workspaces.CONFIG).exists():
+        fail(f"{directory} already holds a workspace.")
+    project = Path(args.project).expanduser().resolve()
+    if not project.is_dir():
+        fail(f"The project {project} does not exist.")
+    if args.pack and not (Path(args.pack).expanduser().is_dir() or (paths.PACKS/args.pack).is_dir()):
+        fail(f"No pack {args.pack}. Create it with `companion new-pack {args.pack}` or pass a folder.")
+    command = json.loads(args.chat_command) if args.chat_command else AGENTS.get(args.agent)
+    if not command:
+        fail(f"No command template for {args.agent}; pass --chat-command '[\"cli\", ..., \"{{prompt}}\"]'.")
+    config = dict(title=args.title or args.name, project=str(project), repositories=[str(project)],
+                  simulators={side: udid for side, udid in (("phone", args.phone), ("watch", args.watch)) if udid},
+                  chat=dict(agent=args.agent, command=command))
+    if args.pack:
+        config["pack"] = args.pack
+    if args.session:
+        config["main"] = dict(agent=args.agent, session=args.session)
+    (directory/"context").mkdir(parents=True)
+    (directory/"runs").mkdir()
+    (directory/workspaces.CONFIG).write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    targets = {side: bundle for side, bundle in (("phone", args.phone_bundle), ("watch", args.watch_bundle)) if bundle}
+    catalog = dict(title=args.title or args.name, **({"ticket": args.ticket} if args.ticket else {}), targets=targets, cases={})
+    (directory/"catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    shutil.copy(ROOT/"templates"/"main-session.md", directory/"context"/"main-session.md")
+    if args.session:
+        handoff.open_outbox(args.session)
+    print(directory)
+
+
+def command_bind(args):
+    workspace = workspaces.resolve(args.workspace)
+    workspace.config["main"] = dict(agent=args.agent or workspace.chat.get("agent", ""), session=args.session)
+    workspace.save()
+    handoff.open_outbox(args.session)
+    seen = handoff.last_seen(args.session)
+    print(f"{workspace.name} now sends its outbox to {args.session}."
+          + (f" The hook last saw that session at {seen}." if seen else
+             " The hook has not seen that session yet: it records the session at the next message sent there."))
+
+
+# The page
+
+def server_state(workspace):
+    """The running server's pid, port and address, or None."""
+    try:
+        state = json.loads((workspace.directory/".server.json").read_text())
+        os.kill(state["pid"], 0)
+        with urlopen(state["url"] + "/api/runs", timeout=3):
+            return state
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def command_open(args):
+    workspace = workspaces.resolve(args.workspace)
+    state = server_state(workspace)
+    if not state:
+        previous = {}
+        try:
+            previous = json.loads((workspace.directory/".server.json").read_text())
+        except (OSError, ValueError):
+            pass
+        port = args.port if args.port is not None else previous.get("port", 0)
+        log = workspace.directory/".server.log"
+        with log.open("w") as stream:
+            process = subprocess.Popen([sys.executable, str(paths.ENGINE/"viewer"/"server.py"), str(workspace.directory), "--port", str(port)],
+                                       stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = time.monotonic() + 20
+        url = ""
+        while time.monotonic() < deadline and not url:
+            if process.poll() is not None:
+                fail("The page's server stopped:\n" + log.read_text()[-2000:])
+            url = next((line.strip() for line in log.read_text().splitlines() if line.startswith("http://")), "")
+            time.sleep(0.2)
+        if not url:
+            fail(f"The page's server did not start; see {log}.")
+        state = dict(pid=process.pid, port=int(url.rsplit(":", 1)[1]), url=url)
+        (workspace.directory/".server.json").write_text(json.dumps(state) + "\n")
+    print(state["url"])
+    if not args.no_browser:
+        subprocess.run(["open", state["url"]], check=False)
+
+
+def command_stop(args):
+    workspace = workspaces.resolve(args.workspace)
+    state = server_state(workspace)
+    if not state:
+        print("The page is not running.")
+        return
+    os.killpg(state["pid"], signal.SIGTERM)
+    print(f"Stopped {state['url']}.")
+
+
+# Runs
+
+def command_cases(args):
+    result = runner(workspaces.resolve(args.workspace), "--list")
+    sys.exit(result.returncode)
+
+
+def command_run(args):
+    workspace = workspaces.resolve(args.workspace)
+    sys.path.insert(0, str(paths.ENGINE/"viewer"))
+    from server import Archive
+    archive = Archive(workspace)
+    if archive.catalog_error:
+        fail(archive.catalog_error)
+    if bool(args.all) == bool(args.cases):
+        fail("Name the cases to run, or pass --all.")
+    try:
+        run = archive.start(cases=None if args.all else args.cases)
+    except (ValueError, RuntimeError) as error:
+        fail(str(error))
+    print(workspace.runs/run, flush=True)
+    status = archive.running.wait()
+    report = workspace.runs/run/"report.md"
+    print(report.read_text() if report.is_file() else (workspace.runs/run/"runner.log").read_text()[-3000:])
+    sys.exit(status)
+
+
+def command_env(args):
+    workspace = workspaces.resolve(args.workspace)
+    directory = args.run_dir or str(workspace.directory/".manual")
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    sys.exit(runner(workspace, "env", directory).returncode)
+
+
+# Packs
+
+def command_new_pack(args):
+    target = paths.PACKS/args.name
+    if target.exists():
+        fail(f"{target} already exists.")
+    shutil.copytree(ROOT/"templates"/"pack", target)
+    print(target)
+
+
+# Checks
+
+def command_doctor(args):
+    problems = 0
+
+    def report(ok, text, fix=""):
+        nonlocal problems
+        problems += 0 if ok else 1
+        print(("ok    " if ok else "FAIL  ") + text + ("" if ok or not fix else f"\n      {fix}"))
+
+    def note(text):
+        print("note  " + text)
+
+    report(sys.version_info >= (3, 9), f"Python {sys.version.split()[0]}", "Python 3.9 or newer is needed.")
+    developer = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True)
+    report(developer.returncode == 0, "Xcode: " + developer.stdout.strip(), "Install Xcode and run xcode-select.")
+    simctl = subprocess.run(["xcrun", "simctl", "list", "--json", "devices"], capture_output=True, text=True)
+    report(simctl.returncode == 0, "simctl answers", simctl.stderr.strip())
+    report((paths.ENGINE/"driver"/"E2EDriver.xcodeproj").is_dir() or bool(shutil.which("xcodegen")),
+           "UI driver project", "engine/driver/E2EDriver.xcodeproj is missing; run xcodegen generate in engine/driver.")
+    on_path = shutil.which("companion")
+    report(bool(on_path) and Path(on_path).resolve() == Path(__file__).resolve(), f"companion on PATH ({on_path})",
+           "Run install.sh, or add ~/.local/bin to PATH.")
+    hook_ok = False
+    try:
+        hook_ok = str(paths.ENGINE/"chat"/"handoff.py") in HOOK.read_text()
+    except OSError:
+        pass
+    report(hook_ok, f"outbox hook ({HOOK})", "Run install.sh to install the hook that delivers the outbox.")
+    owner = simulator_lock.owner()
+    note(f"simulator lock held by PID {owner}" if owner else "simulator lock is free")
+    if not args.workspace:
+        sys.exit(1 if problems else 0)
+
+    workspace = workspaces.resolve(args.workspace)
+    print(f"\nWorkspace {workspace.directory}")
+    listing = runner(workspace, "--list", capture_output=True, text=True)
+    report(listing.returncode == 0, f"catalog: {len(listing.stdout.splitlines())} automated case(s)",
+           (listing.stderr.strip().splitlines() or ["The catalog is invalid."])[-1])
+    pack = workspace.pack
+    if pack:
+        report(pack.is_dir(), f"pack {pack}", "The pack folder does not exist.")
+    for repository in workspace.repositories:
+        report((repository/".git").exists(), f"repository {repository}", "Not a git repository; repository changes cannot be detected.")
+    try:
+        catalog = json.loads(workspace.catalog.read_text())
+    except (OSError, ValueError):
+        catalog = {}
+    devices = {}
+    if simctl.returncode == 0:
+        devices = {d["udid"]: d for group in json.loads(simctl.stdout)["devices"].values() for d in group}
+    for side, bundle in (catalog.get("targets") or {}).items():
+        udid = os.environ.get(side.upper() + "_UDID") or workspace.simulators.get(side)
+        if not udid:
+            note(f"{side}: no simulator set; the runner picks the one booted match")
+            continue
+        device = devices.get(udid)
+        report(bool(device), f"{side} simulator {udid}" + (f" · {device['name']} · {device['state']}" if device else ""),
+               "No simulator with this UDID; fix simulators in companion.json.")
+        if device and device["state"] == "Booted":
+            installed = subprocess.run(["xcrun", "simctl", "get_app_container", udid, bundle], capture_output=True, text=True)
+            report(installed.returncode == 0, f"{side} app {bundle} installed", "Build and install the app on this simulator.")
+        elif device:
+            note(f"{side} simulator is {device['state']}; boot it before running (booting starts its apps fresh)")
+    command = workspace.chat.get("command") or []
+    if command:
+        report(bool(shutil.which(command[0])), f"side chat CLI {command[0]}", f"{command[0]} is not on PATH.")
+    session = workspace.main.get("session")
+    if session:
+        seen = handoff.last_seen(session)
+        report(True, f"bound to {workspace.main.get('agent', '')} session {session}")
+        note(f"the hook last saw that session at {seen}" if seen else "the hook has not seen that session yet; send a message there")
+    else:
+        note("not bound to a main session; run `companion bind` from the main session")
+    server = server_state(workspace)
+    note(f"page running at {server['url']}" if server else "page not running; `companion open` starts it")
+    sys.exit(1 if problems else 0)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="companion", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("workspaces").set_defaults(handler=command_workspaces)
+    new = commands.add_parser("new")
+    new.add_argument("name")
+    new.add_argument("--project", required=True, help="The repository under test; read, never written")
+    new.add_argument("--title")
+    new.add_argument("--ticket")
+    new.add_argument("--pack", help="Pack name or folder with probes and procedures")
+    new.add_argument("--phone", help="Phone simulator UDID")
+    new.add_argument("--watch", help="Watch simulator UDID")
+    new.add_argument("--phone-bundle", help="Phone app bundle ID")
+    new.add_argument("--watch-bundle", help="Watch app bundle ID")
+    new.add_argument("--agent", default="kiro-cli", help="Agent CLI for the side chat")
+    new.add_argument("--chat-command", help="JSON command template with {prompt}, for another CLI")
+    new.add_argument("--session", help="Main session ID to bind now")
+    new.add_argument("--dir", help="Create the workspace here instead of the data folder")
+    new.set_defaults(handler=command_new)
+    bind = commands.add_parser("bind")
+    bind.add_argument("workspace")
+    bind.add_argument("--session", required=True)
+    bind.add_argument("--agent")
+    bind.set_defaults(handler=command_bind)
+    opening = commands.add_parser("open")
+    opening.add_argument("workspace")
+    opening.add_argument("--port", type=int)
+    opening.add_argument("--no-browser", action="store_true")
+    opening.set_defaults(handler=command_open)
+    stopping = commands.add_parser("stop")
+    stopping.add_argument("workspace")
+    stopping.set_defaults(handler=command_stop)
+    cases = commands.add_parser("cases")
+    cases.add_argument("workspace")
+    cases.set_defaults(handler=command_cases)
+    running = commands.add_parser("run")
+    running.add_argument("workspace")
+    running.add_argument("cases", nargs="*")
+    running.add_argument("--all", action="store_true")
+    running.set_defaults(handler=command_run)
+    environment = commands.add_parser("env")
+    environment.add_argument("workspace")
+    environment.add_argument("run_dir", nargs="?")
+    environment.set_defaults(handler=command_env)
+    commands.add_parser("outbox", help="add|list|mark items; see `companion outbox --help`")
+    pack = commands.add_parser("new-pack")
+    pack.add_argument("name")
+    pack.set_defaults(handler=command_new_pack)
+    doctor = commands.add_parser("doctor")
+    doctor.add_argument("workspace", nargs="?")
+    doctor.set_defaults(handler=command_doctor)
+    if sys.argv[1:2] == ["outbox"]:
+        # Passed through whole, so `outbox --session ID mark ...` keeps handoff.py's own options.
+        try:
+            sys.exit(handoff.main(sys.argv[2:]))
+        except ValueError as error:
+            fail(str(error))
+    args = parser.parse_args()
+    try:
+        args.handler(args)
+    except ValueError as error:
+        fail(str(error))
+
+
+if __name__ == "__main__":
+    main()

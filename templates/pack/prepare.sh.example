@@ -1,0 +1,7 @@
+#!/bin/bash
+# Rename to prepare.sh and make it executable to run it after the UI drivers are ready, before each run
+# and each side chat attachment. Example: keep location updates arriving on every selected simulator.
+set -euo pipefail
+for udid in ${PHONE_UDID:-} ${WATCH_UDID:-}; do
+    "$COMPANION_ENGINE/tools/location-loop.sh" "$udid" 60.16990 24.93840
+done

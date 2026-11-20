@@ -1,0 +1,281 @@
+:root {
+  color-scheme: light;
+  --bench: #E7EBE8;
+  --sheet: #F8F9F7;
+  --mat: #DDE3DF;
+  --graphite: #1F2622;
+  --slate: #5D6964;
+  --rule: #CBD3CE;
+  --cobalt: #2A47C9;
+  --pass: #2F7A4E;
+  --fail: #BF3A30;
+  --blocked: #A86D12;
+  --review: #6A4DB8;
+  --idle: #8B958F;
+  --ui: Seravek, "Avenir Next", system-ui, sans-serif;
+  --figures: "DIN Alternate", "Avenir Next Condensed", var(--ui);
+  --code: ui-monospace, "SF Mono", Menlo, monospace;
+  --masthead: 52px;
+  font: 14px/1.45 var(--ui);
+  color: var(--graphite);
+  background: var(--bench);
+  -webkit-font-smoothing: antialiased;
+}
+* {box-sizing: border-box}
+body, h1, h2, h3, h4, p, ol, ul, figure {margin: 0}
+ol, ul {padding: 0; list-style: none}
+button, input, select, textarea {font: inherit; color: inherit}
+button {cursor: pointer; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); padding: 6px 11px; font-weight: 600; font-size: 13px}
+button:enabled:hover {border-color: var(--slate)}
+button:disabled {opacity: .45; cursor: default}
+button.primary {background: var(--graphite); border-color: var(--graphite); color: #F4F6F5}
+button.primary:enabled:hover {background: #000; border-color: #000}
+button[data-tone=FAIL] {color: var(--fail)}
+:focus-visible {outline: 2px solid var(--cobalt); outline-offset: 2px}
+a {color: var(--cobalt); text-underline-offset: 3px}
+[hidden] {display: none !important}
+
+/* Masthead: the suite and the simulators' state, always in view. */
+.masthead {height: var(--masthead); display: flex; align-items: center; gap: 18px; padding: 0 20px; background: var(--graphite); color: #EEF2EF}
+.suite {display: flex; align-items: baseline; gap: 10px; min-width: 0; margin-right: auto}
+.suite h1 {font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.ticket {color: #A9B5AF; font-size: 13px; white-space: nowrap}
+.session {font-size: 13px; color: #C9D3CE; display: flex; align-items: center; gap: 7px; white-space: nowrap}
+.session::before {content: ""; width: 8px; height: 8px; border-radius: 50%; background: #66B58A}
+.session[data-busy=true]::before {background: #8FA6FF}
+.masthead button {background: transparent; color: #EEF2EF; border-color: #4A544F}
+.masthead button.primary {background: #EEF2EF; color: var(--graphite); border-color: #EEF2EF}
+.masthead button.primary:enabled:hover {background: #fff}
+
+/* Three columns that scroll on their own: cases, the selected case, the side chat. */
+.bench {display: grid; grid-template-columns: 268px minmax(0, 1fr) 380px; height: calc(100dvh - var(--masthead))}
+.library, .case, .chat {min-height: 0; overflow: auto; scrollbar-width: thin}
+.library {padding: 14px 10px 24px 14px}
+.case {--pad: clamp(18px, 2.4vw, 34px); background: var(--sheet); padding: 22px var(--pad) 40px; border-inline: 1px solid var(--rule)}
+
+/* An earlier attempt: a hatched strip pinned to the top of the case column and a duller sheet,
+   so its evidence stays readable without being taken for the case's current result. */
+.case[data-attempt=earlier] {background: #EEF1EE}
+.earlier {position: sticky; top: -22px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  margin: -22px calc(var(--pad) * -1) 18px; padding: 9px var(--pad); font-size: 13px;
+  background: repeating-linear-gradient(135deg, #D7DED9 0 7px, #E2E7E3 7px 14px); border-bottom: 1px solid var(--rule)}
+.earlier strong {font-weight: 700}
+.earlier span {color: #46514C}
+.earlier button {margin-left: auto; padding: 3px 10px; font-size: 12px}
+
+/* Case library */
+.library input {position: sticky; top: -14px; z-index: 1; width: 100%; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet);
+  box-shadow: 0 -14px 0 var(--bench), 0 8px 0 var(--bench)}
+.summary {color: var(--slate); font-size: 12px; margin: 8px 2px 4px}
+.library h3 {font-size: 12px; font-weight: 600; color: var(--slate); margin: 16px 6px 4px}
+.case-row {display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; width: 100%;
+  text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 0 4px 4px 0; background: none; padding: 5px 8px 5px 7px; font-weight: 400}
+.case-row:hover {background: #DCE2DE}
+.case-row[aria-current=true] {background: var(--sheet); border-left-color: var(--cobalt)}
+.case-row b {font-family: var(--figures); font-weight: 700; font-size: 13px}
+.case-name {font-size: 13px; line-height: 1.35}
+.case-state {font-size: 11px; font-weight: 600; white-space: nowrap}
+.case-row[data-state=MANUAL] b {color: var(--slate)}
+.empty {color: var(--slate); padding: 10px 6px}
+
+/* Verdict colours, shared by every status marker. */
+[data-state=PASS], [data-tone=PASS] {--state: var(--pass)}
+[data-state=FAIL], [data-tone=FAIL] {--state: var(--fail)}
+[data-state=BLOCKED], [data-tone=BLOCKED], [data-state=DECISION], [data-tone=DECISION] {--state: var(--blocked)}
+[data-state=UNVERIFIED], [data-tone=UNVERIFIED] {--state: var(--review)}
+[data-state=DONE] {--state: var(--pass)}
+[data-state=RUNNING], [data-tone=RUNNING] {--state: var(--cobalt)}
+[data-state=NOT_RUN], [data-state=PENDING] {--state: var(--idle)}
+.case-state, .step-row-state, .step-position {color: var(--state, var(--slate))}
+
+/* Case header */
+.case-head {max-width: 78ch}
+.case-ref {display: flex; gap: 10px; align-items: baseline; color: var(--slate); font-size: 13px}
+.case-ref b {font-family: var(--figures); font-size: 15px; color: var(--graphite)}
+.case-head h2 {font-size: 24px; line-height: 1.2; font-weight: 600; margin: 4px 0 8px; text-wrap: balance}
+.verdict-line {font-size: 15px; padding-left: 11px; border-left: 3px solid var(--state, var(--rule))}
+.case-actions {display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px}
+.review-actions {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.reviewed {color: var(--pass); font-weight: 600; font-size: 13px}
+.notice:empty {display: none}
+.notice {margin-top: 10px; color: var(--fail); font-size: 13px}
+.attempts {display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px}
+.attempt {display: inline-flex; gap: 7px; align-items: baseline; font-weight: 500; font-size: 12px; padding: 4px 9px;
+  border-radius: 999px; border-color: transparent; background: var(--bench); box-shadow: inset 3px 0 0 var(--state, var(--idle))}
+.attempt[aria-pressed=true] {background: var(--graphite); color: #F4F6F5}
+.attempt-time {font-family: var(--figures); font-weight: 700}
+/* The latest attempt is a filled chip with a tag; earlier ones are outlined and quieter. */
+.attempt[data-latest=false] {background: transparent; border-color: var(--rule); color: var(--slate)}
+.attempt[data-latest=false][aria-pressed=true] {background: var(--graphite); border-color: var(--graphite); color: #F4F6F5}
+.attempt-tag {align-self: center; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 999px; background: var(--sheet); color: var(--slate)}
+.attempt[aria-pressed=true] .attempt-tag {background: #3A433E; color: #DCE4DF}
+.attempts-label {font-size: 12px; color: var(--slate); margin-left: 6px}
+.attempt.guide {box-shadow: none; border: 1px dashed var(--rule)}
+
+/* Step track: one marker per step, joined by a line; setup steps are smaller and hollow. */
+.track {display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 22px 0 18px; row-gap: 8px}
+.track li {display: flex; align-items: center}
+.track li + li::before {content: ""; width: 18px; height: 2px; background: var(--rule)}
+.track button {width: 30px; height: 30px; padding: 0; border-radius: 50%; font-family: var(--figures); font-weight: 700; font-size: 13px;
+  border: 2px solid var(--state, var(--rule)); background: var(--sheet); color: var(--graphite)}
+.track button[data-setup=true] {width: 22px; height: 22px; font-size: 11px; color: var(--slate)}
+.track button[data-state=COMPLETED] {border-color: var(--graphite)}
+.track button[data-state=PASS], .track button[data-state=FAIL], .track button[data-state=BLOCKED],
+.track button[data-state=UNVERIFIED], .track button[data-state=RUNNING] {background: var(--state); border-color: var(--state); color: #fff}
+.track button[data-state=NOT_RUN] {border-style: dashed}
+.track button[aria-current=true] {outline: 3px solid var(--cobalt); outline-offset: 2px}
+
+/* Selected step: its text beside the two devices, or above them when the column is narrow. */
+.step {container-type: inline-size; display: grid; grid-template-columns: minmax(230px, 1fr) auto; gap: 26px; align-items: start}
+.step-position {font-size: 13px; font-weight: 600}
+.step h3 {font-size: 18px; line-height: 1.3; font-weight: 600; margin: 4px 0 8px; max-width: 46ch}
+.expected {color: var(--slate); max-width: 60ch}
+.expected span:first-child {font-weight: 600; color: var(--graphite)}
+.result {margin-top: 14px; padding: 10px 12px; border-radius: 6px; background: color-mix(in srgb, var(--state, var(--idle)) 10%, var(--sheet));
+  border-left: 3px solid var(--state, var(--idle))}
+.result strong {color: var(--state, var(--graphite)); font-size: 13px}
+.result p {margin-top: 3px}
+.observations {margin-top: 14px; display: grid; gap: 6px; max-width: 64ch}
+.observations li {font-size: 13px; color: var(--slate); padding-left: 14px; position: relative}
+.observations li::before {content: ""; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--rule)}
+
+/* The device stage: screenshots inside drawn phone and watch frames, on a bench mat.
+   --screen is the phone screen height. The two devices with frames, gap and padding are 1.05 of it
+   plus 112px wide, and the step text column beside them takes 256px, so the height is bounded by
+   the column width as well as by the window height. */
+.stage {--screen: clamp(240px, min(54vh, (100cqw - 368px) / 1.05), 560px); padding: 18px 22px 14px; border-radius: 14px;
+  background-color: var(--mat);
+  background-image: linear-gradient(#cfd7d2 1px, transparent 1px), linear-gradient(90deg, #cfd7d2 1px, transparent 1px);
+  background-size: 24px 24px}
+.devices {display: flex; gap: 26px; align-items: flex-end}
+.device {display: flex; flex-direction: column; align-items: center; gap: 8px}
+.device a {display: block; background: var(--graphite); position: relative}
+.device img {display: block; animation: appear .18s ease-out}
+.device.phone a {padding: 8px; border-radius: 32px}
+.device.phone img {height: var(--screen); border-radius: 25px}
+.device.watch a {padding: 13px; border-radius: 46px}
+.device.watch a::after {content: ""; position: absolute; right: -6px; top: 26%; width: 6px; height: 30px; border-radius: 0 3px 3px 0; background: #3A433E}
+.device.watch img {height: calc(var(--screen) * .7); border-radius: 33px}
+.device figcaption {font-size: 12px; font-weight: 600; color: var(--slate)}
+.device.empty .no-shot {display: grid; place-items: center; text-align: center; padding: 18px; color: var(--slate); font-size: 13px;
+  border: 2px dashed #B9C3BD; border-radius: 30px; width: calc(var(--screen) * .46); height: var(--screen)}
+.device.watch.empty .no-shot {border-radius: 44px; width: calc(var(--screen) * .6); height: calc(var(--screen) * .7)}
+.stage-hint {font-size: 12px; color: var(--slate); margin-top: 10px}
+.stage-hint:empty {display: none}
+.stage-hint button {padding: 1px 6px; font-size: 12px}
+@keyframes appear {from {opacity: 0} to {opacity: 1}}
+
+/* Starting conditions, files and the full step list. */
+.context {display: flex; flex-wrap: wrap; gap: 10px 28px; justify-content: space-between; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule)}
+.context h4, .all-steps h4 {font-size: 13px; font-weight: 600; margin-bottom: 4px}
+#prereq {display: grid; gap: 4px; max-width: 72ch; color: var(--slate)}
+.links {display: flex; gap: 14px; align-items: flex-end; font-size: 13px}
+.all-steps {margin-top: 22px}
+#step-list {display: grid; gap: 2px}
+.step-row {display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left;
+  border: 0; border-radius: 5px; background: none; padding: 7px 8px; font-weight: 400}
+.step-row:hover {background: var(--bench)}
+.step-row[aria-current=true] {background: var(--bench); box-shadow: inset 3px 0 0 var(--cobalt)}
+.step-number {font-family: var(--figures); font-weight: 700; color: var(--slate); text-align: right}
+.step-row-text {display: grid; gap: 1px; max-width: 76ch}
+.step-row-text strong {font-weight: 600}
+.step-row-expected {color: var(--slate); font-size: 13px}
+.step-row-state {font-size: 12px; font-weight: 600; white-space: nowrap}
+
+/* Side chat: always open in its own column. */
+.chat {display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; background: var(--bench)}
+.chat-head {display: flex; align-items: baseline; justify-content: space-between; gap: 10px}
+.chat-head h2 {font-size: 15px; font-weight: 600}
+.chat-status, .chat-note {color: var(--slate); font-size: 12px}
+.chat-note:empty {display: none}
+.chat-messages {flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; scrollbar-width: thin}
+.chat-empty {color: var(--slate); font-size: 13px}
+.chat-message {display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 9px; background: var(--sheet); font-size: 13.5px}
+.chat-message[data-role=user] {background: var(--graphite); color: #EEF2EF; margin-left: 30px}
+.chat-message[data-role=user] .chat-meta, .chat-message[data-role=user] .chat-meta b {color: #B8C4BE}
+.chat-message[data-role=summary] {background: transparent; border: 1px dashed var(--rule); color: var(--slate)}
+.chat-message[data-state=failed] {box-shadow: inset 3px 0 0 var(--fail)}
+.chat-meta {display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--slate)}
+.chat-meta b {color: var(--graphite); font-weight: 600}
+.chat-meta small {margin-left: auto; font-weight: 600; color: var(--blocked)}
+.chat-text {white-space: pre-wrap; overflow-wrap: anywhere}
+/* Markdown in answers. Paragraphs keep the agent's line breaks because agent CLIs do not hard-wrap. */
+.chat-text.md {white-space: normal}
+.md > * + *, .md li > * + *, .md blockquote > * + * {margin-top: 7px}
+.md p {white-space: pre-line}
+.md :is(h4, h5, h6) {font-size: 13.5px; font-weight: 700; line-height: 1.35}
+.md h4 {font-size: 14.5px}
+.md > :is(h4, h5, h6):not(:first-child) {margin-top: 12px}
+.md ul, .md ol {padding-left: 20px}
+.md ul {list-style: disc}
+.md ul ul {list-style: circle}
+.md ol {list-style: decimal}
+.md li + li {margin-top: 4px}
+.md li::marker {color: var(--slate)}
+.md code {font: 12px/1.4 var(--code); background: var(--bench); padding: 1px 4px; border-radius: 4px}
+.md pre {font: 12px/1.45 var(--code); background: var(--graphite); color: #E6ECE8; padding: 9px 11px; border-radius: 6px;
+  overflow-x: auto; white-space: pre; overflow-wrap: normal; scrollbar-width: thin}
+.md pre code {background: none; padding: 0; color: inherit; font: inherit}
+.md blockquote {border-left: 3px solid var(--rule); padding-left: 10px; color: var(--slate)}
+.md hr {border: 0; border-top: 1px solid var(--rule)}
+.md-table {overflow-x: auto; scrollbar-width: thin}
+.md table {border-collapse: collapse; font-size: 12.5px; overflow-wrap: normal}
+.md th, .md td {border: 1px solid var(--rule); padding: 4px 7px; vertical-align: top; text-align: left}
+.md th {background: var(--bench); font-weight: 600}
+.chat-activity {font-size: 12px; color: var(--slate); overflow-wrap: anywhere}
+.chat-warning {font-size: 12.5px; color: var(--fail); padding: 6px 8px; border-radius: 5px; background: color-mix(in srgb, var(--fail) 9%, var(--sheet))}
+.chat-message button {align-self: flex-start; font-size: 12px; padding: 3px 8px}
+.outbox {font-size: 13px; border-top: 1px solid var(--rule); padding-top: 8px}
+.outbox summary {cursor: pointer; font-weight: 600}
+#outbox-count {color: var(--slate); font-weight: 400; margin-left: 4px}
+.outbox ul {margin-top: 6px; max-height: 150px; overflow: auto; display: grid; gap: 6px}
+.outbox li {display: grid}
+.outbox small {color: var(--slate)}
+.outbox li[data-state=pending] small {color: var(--blocked)}
+.outbox-note {font-size: 12px; color: var(--slate); quotes: "“" "”"}
+/* Screenshots an answer names, and step references that open the step. */
+.chat-shots {display: flex; flex-wrap: wrap; gap: 6px}
+.chat-shots img {display: block; height: 92px; border-radius: 6px; border: 1px solid var(--rule); background: var(--graphite)}
+button.reference {display: inline-flex; gap: 5px; align-items: baseline; padding: 0 6px; margin: 0 1px; font-size: 12px; font-weight: 500;
+  border-radius: 999px; border-color: color-mix(in srgb, var(--cobalt) 35%, var(--rule)); background: color-mix(in srgb, var(--cobalt) 7%, var(--sheet))}
+.chat-message[data-role=user] button.reference {color: var(--graphite)}
+button.reference b {font-family: var(--figures); font-weight: 700}
+button.reference span {color: var(--slate); font-size: 11px}
+.md a.evidence {text-decoration: none}
+.md a.evidence code {color: var(--cobalt); text-decoration: underline; text-underline-offset: 2px}
+.chat-form {display: grid; gap: 8px}
+.chat-form textarea {width: 100%; resize: vertical; min-height: 70px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); font-size: 13.5px}
+.chat-actions {display: flex; align-items: center; gap: 8px}
+.spacer {flex: 1}
+
+/* Narrower windows keep the chat column. */
+/* Below this width the devices beside the text would drop under 280px tall, so stack them. */
+@container (max-width: 660px) {
+  .step-text, .stage {grid-column: 1 / -1}
+  .stage {--screen: clamp(220px, min(54vh, (100cqw - 112px) / 1.05), 560px)}
+}
+@media (max-width: 1280px) {
+  .bench {grid-template-columns: 190px minmax(0, 1fr) 320px}
+  .case-name {white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+  .case-row {grid-template-columns: 28px minmax(0, 1fr)}
+  .case-state {grid-column: 2}
+}
+/* The case list moves above the case so the chat keeps its column beside it. */
+@media (max-width: 1000px) {
+  .bench {grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 30vh) minmax(0, 1fr)}
+  .library {grid-column: 1 / -1; border-bottom: 1px solid var(--rule)}
+  .case {border-left: 0}
+}
+/* Phone-sized windows: one column, the chat after the case. */
+@media (max-width: 700px) {
+  .bench {display: block; height: auto}
+  .library {max-height: 32vh}
+  .case {border: 0}
+  .chat {height: 80vh; border-top: 1px solid var(--rule)}
+  .devices {flex-wrap: wrap}
+  .masthead {height: auto; min-height: var(--masthead); flex-wrap: wrap; padding-block: 8px}
+}
+@media (prefers-reduced-motion: reduce) {
+  * {animation: none !important; transition: none !important; scroll-behavior: auto !important}
+}

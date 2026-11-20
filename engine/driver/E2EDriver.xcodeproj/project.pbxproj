@@ -1,0 +1,592 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2C12462DC6386392D0FF717C /* Driver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55454FDD784CD3C3D3C43945 /* Driver.swift */; };
+		5832B4605F0915C8C0F9E334 /* PhoneDriverUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E56150FF7F869FE561CADE1 /* PhoneDriverUITests.swift */; };
+		77ED8506BDBA26A98698D088 /* WatchDriverUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8935C9230D588512E71512DE /* WatchDriverUITests.swift */; };
+		8FBE22C52C341FB69E3B393C /* HostPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BB5AC7CCB8178CFAC11686 /* HostPhoneApp.swift */; };
+		D120819C7D96D293BF565D62 /* HostWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCAC4F4B178CFEB0F842D7A5 /* HostWatchApp.swift */; };
+		DCE506DA047932D087F667B0 /* Driver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55454FDD784CD3C3D3C43945 /* Driver.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		07E8FD0F5A312BBE5DF7CC3F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 60218D1274A9642544893BD8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4E0224BBA7D9C220ED76B990;
+			remoteInfo = HostWatch;
+		};
+		2D3F5BA1F0E93271008E560A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 60218D1274A9642544893BD8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 391B833E484158C0495F75E6;
+			remoteInfo = HostPhone;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		33BB5AC7CCB8178CFAC11686 /* HostPhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPhoneApp.swift; sourceTree = "<group>"; };
+		370A7B21CE53ADF185724EF6 /* HostPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HostPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		55454FDD784CD3C3D3C43945 /* Driver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Driver.swift; sourceTree = "<group>"; };
+		5E56150FF7F869FE561CADE1 /* PhoneDriverUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDriverUITests.swift; sourceTree = "<group>"; };
+		721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PhoneDriverUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		75B553B7C006AC6165BBEA72 /* HostWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HostWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8935C9230D588512E71512DE /* WatchDriverUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDriverUITests.swift; sourceTree = "<group>"; };
+		CFA04F945566E18ADCBC01AE /* WatchDriverUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WatchDriverUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DCAC4F4B178CFEB0F842D7A5 /* HostWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostWatchApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		217000DE8F15DFBFBBFD7CD8 /* HostWatch */ = {
+			isa = PBXGroup;
+			children = (
+				DCAC4F4B178CFEB0F842D7A5 /* HostWatchApp.swift */,
+			);
+			path = HostWatch;
+			sourceTree = "<group>";
+		};
+		55B143D401D3E29F22AFDC47 /* PhoneDriverUITests */ = {
+			isa = PBXGroup;
+			children = (
+				5E56150FF7F869FE561CADE1 /* PhoneDriverUITests.swift */,
+			);
+			path = PhoneDriverUITests;
+			sourceTree = "<group>";
+		};
+		56F53E09D247CB22A0A3108F /* HostPhone */ = {
+			isa = PBXGroup;
+			children = (
+				33BB5AC7CCB8178CFAC11686 /* HostPhoneApp.swift */,
+			);
+			path = HostPhone;
+			sourceTree = "<group>";
+		};
+		8C664A2FAD5E5A3CBCA14DBC /* WatchDriverUITests */ = {
+			isa = PBXGroup;
+			children = (
+				8935C9230D588512E71512DE /* WatchDriverUITests.swift */,
+			);
+			path = WatchDriverUITests;
+			sourceTree = "<group>";
+		};
+		B10FD3CA1C28732F63D7D828 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				55454FDD784CD3C3D3C43945 /* Driver.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B201A7C1CA556E0FB3F10171 = {
+			isa = PBXGroup;
+			children = (
+				56F53E09D247CB22A0A3108F /* HostPhone */,
+				217000DE8F15DFBFBBFD7CD8 /* HostWatch */,
+				55B143D401D3E29F22AFDC47 /* PhoneDriverUITests */,
+				B10FD3CA1C28732F63D7D828 /* Shared */,
+				8C664A2FAD5E5A3CBCA14DBC /* WatchDriverUITests */,
+				DA7AFBDCCE196CFD6E2F2C89 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DA7AFBDCCE196CFD6E2F2C89 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				370A7B21CE53ADF185724EF6 /* HostPhone.app */,
+				75B553B7C006AC6165BBEA72 /* HostWatch.app */,
+				721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */,
+				CFA04F945566E18ADCBC01AE /* WatchDriverUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		391B833E484158C0495F75E6 /* HostPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0878C78D9B4FF65AC2CA8FD3 /* Build configuration list for PBXNativeTarget "HostPhone" */;
+			buildPhases = (
+				A15E7C22B5B04C7CDE3274B3 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HostPhone;
+			packageProductDependencies = (
+			);
+			productName = HostPhone;
+			productReference = 370A7B21CE53ADF185724EF6 /* HostPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4E0224BBA7D9C220ED76B990 /* HostWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ECF033231F54570469D22057 /* Build configuration list for PBXNativeTarget "HostWatch" */;
+			buildPhases = (
+				90836ADC2FF9CCB1555DB877 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HostWatch;
+			packageProductDependencies = (
+			);
+			productName = HostWatch;
+			productReference = 75B553B7C006AC6165BBEA72 /* HostWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		736B7B8E88000CCA3652ECF3 /* PhoneDriverUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 62F81F3AC5E9BFEA2461CA44 /* Build configuration list for PBXNativeTarget "PhoneDriverUITests" */;
+			buildPhases = (
+				2DDB1CD919F432F76C142CB7 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0BAB76AF830CDFF1A15E5688 /* PBXTargetDependency */,
+			);
+			name = PhoneDriverUITests;
+			packageProductDependencies = (
+			);
+			productName = PhoneDriverUITests;
+			productReference = 721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		C082A3C9AECADFE668BBAC87 /* WatchDriverUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA756C853897C80DD528411E /* Build configuration list for PBXNativeTarget "WatchDriverUITests" */;
+			buildPhases = (
+				DA866319F1B32CA6471FBEB0 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E3ACB6A91DEDAC77C40AFD58 /* PBXTargetDependency */,
+			);
+			name = WatchDriverUITests;
+			packageProductDependencies = (
+			);
+			productName = WatchDriverUITests;
+			productReference = CFA04F945566E18ADCBC01AE /* WatchDriverUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		60218D1274A9642544893BD8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					391B833E484158C0495F75E6 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					4E0224BBA7D9C220ED76B990 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					736B7B8E88000CCA3652ECF3 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+						TestTargetID = 391B833E484158C0495F75E6;
+					};
+					C082A3C9AECADFE668BBAC87 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+						TestTargetID = 4E0224BBA7D9C220ED76B990;
+					};
+				};
+			};
+			buildConfigurationList = 97E24D757D1D4128699CDA37 /* Build configuration list for PBXProject "E2EDriver" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = B201A7C1CA556E0FB3F10171;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 54;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				391B833E484158C0495F75E6 /* HostPhone */,
+				4E0224BBA7D9C220ED76B990 /* HostWatch */,
+				736B7B8E88000CCA3652ECF3 /* PhoneDriverUITests */,
+				C082A3C9AECADFE668BBAC87 /* WatchDriverUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2DDB1CD919F432F76C142CB7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2C12462DC6386392D0FF717C /* Driver.swift in Sources */,
+				5832B4605F0915C8C0F9E334 /* PhoneDriverUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		90836ADC2FF9CCB1555DB877 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D120819C7D96D293BF565D62 /* HostWatchApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A15E7C22B5B04C7CDE3274B3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8FBE22C52C341FB69E3B393C /* HostPhoneApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA866319F1B32CA6471FBEB0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DCE506DA047932D087F667B0 /* Driver.swift in Sources */,
+				77ED8506BDBA26A98698D088 /* WatchDriverUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0BAB76AF830CDFF1A15E5688 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 391B833E484158C0495F75E6 /* HostPhone */;
+			targetProxy = 2D3F5BA1F0E93271008E560A /* PBXContainerItemProxy */;
+		};
+		E3ACB6A91DEDAC77C40AFD58 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4E0224BBA7D9C220ED76B990 /* HostWatch */;
+			targetProxy = 07E8FD0F5A312BBE5DF7CC3F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		3655FACE889179FA67777839 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostphone";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		384D5BC3A97E05CB23A7A419 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		3AF5B3E86976E6E1F6649A56 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.phonedriver";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HostPhone;
+			};
+			name = Release;
+		};
+		3D7E09DB4FDFF0FB95290D47 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.phonedriver";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HostPhone;
+			};
+			name = Debug;
+		};
+		3F084C25B4D5F48AF86FD951 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		5C1099F0E93F451A6841291F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostwatch";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		715910AF1E3A7799DCF29AF9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.watchdriver";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = HostWatch;
+			};
+			name = Debug;
+		};
+		7B8771FF4AAE3113BB0E9B73 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostphone";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7F5065FE999FA9B99F144368 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.watchdriver";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = HostWatch;
+			};
+			name = Release;
+		};
+		AFDB72199C3D9765B957400A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostwatch";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0878C78D9B4FF65AC2CA8FD3 /* Build configuration list for PBXNativeTarget "HostPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B8771FF4AAE3113BB0E9B73 /* Debug */,
+				3655FACE889179FA67777839 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		62F81F3AC5E9BFEA2461CA44 /* Build configuration list for PBXNativeTarget "PhoneDriverUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3D7E09DB4FDFF0FB95290D47 /* Debug */,
+				3AF5B3E86976E6E1F6649A56 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		97E24D757D1D4128699CDA37 /* Build configuration list for PBXProject "E2EDriver" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				384D5BC3A97E05CB23A7A419 /* Debug */,
+				3F084C25B4D5F48AF86FD951 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AA756C853897C80DD528411E /* Build configuration list for PBXNativeTarget "WatchDriverUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				715910AF1E3A7799DCF29AF9 /* Debug */,
+				7F5065FE999FA9B99F144368 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		ECF033231F54570469D22057 /* Build configuration list for PBXNativeTarget "HostWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AFDB72199C3D9765B957400A /* Debug */,
+				5C1099F0E93F451A6841291F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 60218D1274A9642544893BD8 /* Project object */;
+}

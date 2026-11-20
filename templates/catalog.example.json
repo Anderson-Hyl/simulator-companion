@@ -1,0 +1,57 @@
+{
+  "title": "Settings sign-out · BUG-123",
+  "ticket": "BUG-123",
+  "targets": {"phone": "com.example.app"},
+  "cases": {
+    "S1": {
+      "group": "Sign-out",
+      "title": "Sign out from Settings",
+      "precondition": "The app is installed on the phone simulator and signed in.",
+      "action": "Open Settings and sign out.",
+      "expected": "The sign-in screen appears and Settings is gone.",
+      "source": "BUG-123, steps to reproduce",
+      "basis": "confirmed",
+      "method": "simulator",
+      "steps": [
+        {
+          "id": "home",
+          "setup": true,
+          "action": "Start on the app's home screen",
+          "expected": "Home is visible",
+          "checks": [{"on": "phone", "screen": "Home", "layouts": [[{"role": "Button", "label": "Settings"}]], "within": 15}]
+        },
+        {
+          "id": "open-settings",
+          "action": "Tap Settings",
+          "expected": "Settings opens",
+          "commands": [{"on": "phone", "action": "tap", "label": "Settings"}],
+          "checks": [{"on": "phone", "exists": true, "label": "Sign Out", "within": 10}]
+        },
+        {
+          "id": "sign-out",
+          "action": "Tap Sign Out",
+          "expected": "The sign-in screen replaces Settings",
+          "commands": [{"on": "phone", "action": "reveal", "label": "Sign Out"}, {"on": "phone", "action": "tap", "label": "Sign Out"}],
+          "checks": [{"on": "phone", "exists": true, "label": "Sign In", "within": 15},
+                     {"on": "phone", "exists": false, "label": "Sign Out", "within": 5}],
+          "capture": ["phone"],
+          "review": "Confirm the sign-in screen shows no account name."
+        }
+      ]
+    },
+    "S2": {
+      "group": "Sign-out",
+      "title": "Sign out while offline",
+      "precondition": "Signed in, network off.",
+      "action": "Sign out with the network off.",
+      "expected": "To be decided.",
+      "source": "BUG-123 comment 4",
+      "basis": "needs-decision",
+      "decision": "OFFLINE",
+      "method": "manual"
+    }
+  },
+  "decisions": {
+    "OFFLINE": {"question": "Should sign-out work offline, or ask to reconnect first?"}
+  }
+}
