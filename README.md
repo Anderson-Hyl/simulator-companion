@@ -26,6 +26,8 @@ Start a new agent session in **your app's repository**, not in the Simulator Com
 
 The agent inspects the app and available targets, creates a workspace outside the app repository, and writes the case catalog and any scripts it needs. After you approve the cases, it runs them and links the local report and screenshots. It asks you to step in when it needs something it can't supply, such as signing into a test account. You don't have to create a workspace or write a test script yourself.
 
+If Codex's sandbox blocks access to CoreSimulator, ask Codex for the workspace and case IDs. Once you've approved the cases, run `companion run <workspace> <case>` from your regular Terminal with the same Companion workspace settings. This runs the approved case without disabling the agent's sandbox.
+
 The results page listens on `127.0.0.1`. If your agent's sandbox blocks the listener, approve its request to open the page, or run `companion open <workspace>` from your terminal. The agent can give you the workspace name and saved report even when it can't open the page.
 
 See [Commands](#commands) for manual use and troubleshooting.
