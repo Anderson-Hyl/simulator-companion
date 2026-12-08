@@ -6,8 +6,9 @@ each state change is a later record that may carry a note with the main session'
 
   handoff.py [--session ID] add --kind KIND --title TITLE --body BODY [--evidence PATH ...]
   handoff.py [--session ID] list [--json]
+  handoff.py [--session ID] pull
   handoff.py [--session ID] mark ITEM approved|rejected|done [--note NOTE]
-  handoff.py deliver        # UserPromptSubmit hook: reads the hook JSON on stdin
+  handoff.py deliver        # Prompt/PreInvocation hook: reads hook JSON on stdin (Kiro, Claude, Antigravity)
 
 Without --session, the session comes from COMPANION_MAIN_SESSION or the workspace in COMPANION_WORKSPACE.
 """
@@ -110,20 +111,7 @@ def now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def deliver():
-    # Every session's prompts reach this hook. Only a session that owns an outbox gets output, and a
-    # failure here must never block the user's prompt, so every error ends quietly.
-    try:
-        event = json.load(sys.stdin)
-        session = event["session_id"]
-        if not outbox(session).is_file():
-            return 0
-        seen_marker(session).write_text(now() + "\n", encoding="utf-8")
-        pending = [i for i in items(session) if i["state"] == "pending"]
-    except (ValueError, KeyError, TypeError, OSError):
-        return 0
-    if not pending:
-        return 0
+def _format_delivery(session, pending):
     command = f"{paths.CLI} outbox --session {session} mark"
     lines = [f"The simulator companion's side chat sent {len(pending)} item(s) for this session. "
              "Show each one to the user and ask whether to approve or reject it before acting on it. "
@@ -139,7 +127,50 @@ def deliver():
             lines.append("Workspace: " + item["companion"])
         lines.append("")
         mark(session, item["id"], "delivered")
-    print("\n".join(lines))
+    return "\n".join(lines)
+
+
+def pull(session):
+    """Deliver pending items synchronously via CLI (for agents without a prompt hook)."""
+    seen_marker(session).parent.mkdir(parents=True, exist_ok=True)
+    seen_marker(session).write_text(now() + "\n", encoding="utf-8")
+    pending = [i for i in items(session) if i["state"] == "pending"]
+    if not pending:
+        return ""
+    return _format_delivery(session, pending)
+
+
+def deliver():
+    # Every session's prompts reach this hook. Only a session that owns an outbox gets output, and a
+    # failure here must never block the user's prompt, so every error ends quietly.
+    # Supports both UserPromptSubmit (`session_id`, plain text stdout) and Antigravity PreInvocation
+    # (`conversationId`, JSON stdout with `injectSteps`).
+    is_json_protocol = False
+    try:
+        event = json.load(sys.stdin)
+        if not isinstance(event, dict):
+            return 0
+        is_json_protocol = "conversationId" in event and "session_id" not in event
+        session = event.get("session_id") or event.get("conversationId")
+        if not session or not outbox(session).is_file():
+            if is_json_protocol:
+                print("{}")
+            return 0
+        seen_marker(session).write_text(now() + "\n", encoding="utf-8")
+        pending = [i for i in items(session) if i["state"] == "pending"]
+    except (ValueError, KeyError, TypeError, OSError):
+        if is_json_protocol:
+            print("{}")
+        return 0
+    if not pending:
+        if is_json_protocol:
+            print("{}")
+        return 0
+    text = _format_delivery(session, pending)
+    if is_json_protocol:
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}, ensure_ascii=False))
+    else:
+        print(text)
     return 0
 
 
@@ -154,6 +185,7 @@ def main(argv=None):
     adding.add_argument("--evidence", nargs="*", default=[])
     listing = commands.add_parser("list")
     listing.add_argument("--json", action="store_true")
+    commands.add_parser("pull")
     marking = commands.add_parser("mark")
     marking.add_argument("item")
     marking.add_argument("state", choices=STATES[2:])
@@ -167,6 +199,10 @@ def main(argv=None):
         print(add(session, args.kind, args.title, args.body, args.evidence))
     elif args.command == "mark":
         mark(session, args.item, args.state, args.note)
+    elif args.command == "pull":
+        text = pull(session)
+        if text:
+            print(text)
     else:
         found = items(session)
         if args.json:

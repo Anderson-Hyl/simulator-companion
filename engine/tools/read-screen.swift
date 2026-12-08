@@ -1,9 +1,12 @@
 import Foundation
 import Vision
 
+let rawLanguages = ProcessInfo.processInfo.environment["SCREEN_TEXT_LANGUAGES"] ?? ""
+let parsedLanguages = rawLanguages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
 let request = VNRecognizeTextRequest()
-request.recognitionLanguages = ["zh-Hans", "en-US"]
+request.recognitionLanguages = parsedLanguages.isEmpty ? ["en-US"] : parsedLanguages
 request.recognitionLevel = .accurate
+request.usesLanguageCorrection = true
 let handler = VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1]))
 try handler.perform([request])
 let words = (request.results ?? []).compactMap { item -> [String: Any]? in

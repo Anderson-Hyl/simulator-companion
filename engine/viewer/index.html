@@ -11,46 +11,55 @@
     <div class="suite"><h1 id="suite">Test cases</h1><span id="ticket" class="ticket"></span></div>
     <p id="session" class="session" role="status">Connecting</p>
     <button id="live" type="button" hidden>Follow the current run</button>
+    <button id="skip-repair" type="button" hidden>Skip agent repair</button>
+    <button id="stop-run" class="danger" type="button" hidden>Stop run</button>
+    <label id="agent-repair-option" hidden><input type="checkbox" id="agent-repair"> Allow agent repair for next run</label>
     <button id="start-all" class="primary" type="button" disabled>Run all</button>
   </header>
   <div class="bench">
     <nav class="library" aria-label="Test cases">
       <input id="search" type="search" placeholder="Search by ID or name" aria-label="Search cases">
       <p id="summary" class="summary"></p>
+      <button id="nav-summary" class="summary-nav" type="button" hidden></button>
       <div id="cases"></div>
     </nav>
     <main id="sheet" class="case">
-      <div id="earlier" class="earlier" role="status" hidden></div>
-      <header class="case-head">
-        <p class="case-ref"><b id="case-id"></b><span id="group"></span></p>
-        <h2 id="title">Loading cases…</h2>
-        <p id="verdict-line" class="verdict-line"></p>
-        <div class="case-actions">
-          <button id="rerun" class="primary" type="button" hidden>Run this case</button>
-          <div id="review-actions" class="review-actions"></div>
-        </div>
-        <p id="notice" class="notice" role="status"></p>
-        <div id="attempts" class="attempts" role="group" aria-label="Runs of this case"></div>
-      </header>
-      <ol id="track" class="track" aria-label="Steps"></ol>
-      <section id="step" class="step" aria-live="polite">
-        <div class="step-text">
-          <p id="step-position" class="step-position"></p>
-          <h3 id="action"></h3>
-          <p class="expected"><span>Expected</span> <span id="expected"></span></p>
-          <div id="result" class="result" hidden><strong id="result-state"></strong><p id="result-detail"></p></div>
-          <ul id="observations" class="observations"></ul>
-        </div>
-        <div id="stage" class="stage" role="group" aria-label="Device screenshots"></div>
-      </section>
-      <section class="context">
-        <div><h4>Starting conditions</h4><p id="prereq"></p></div>
-        <div id="links" class="links"></div>
-      </section>
-      <section class="all-steps"><h4>All steps</h4><ol id="step-list"></ol></section>
+      <div id="run-summary" class="run-summary" hidden></div>
+      <div id="case-detail">
+        <div id="earlier" class="earlier" role="status" hidden></div>
+        <header class="case-head">
+          <p class="case-ref"><b id="case-id"></b><span id="group"></span><button id="back-to-summary" class="back-link" type="button" hidden>← Run summary</button></p>
+          <h2 id="title">Loading cases…</h2>
+          <p id="verdict-line" class="verdict-line"></p>
+          <div class="case-actions">
+            <button id="rerun" class="primary" type="button" hidden>Run this case</button>
+            <div id="review-actions" class="review-actions"></div>
+          </div>
+          <p id="notice" class="notice" role="status"></p>
+          <div id="attempts" class="attempts" role="group" aria-label="Runs of this case"></div>
+        </header>
+        <ol id="track" class="track" aria-label="Steps"></ol>
+        <section id="step" class="step" aria-live="polite">
+          <div class="step-text">
+            <p id="step-position" class="step-position"></p>
+            <h3 id="action"></h3>
+            <p class="expected"><span>Expected</span> <span id="expected"></span></p>
+            <div id="result" class="result" hidden><strong id="result-state"></strong><p id="result-detail"></p></div>
+            <ul id="observations" class="observations"></ul>
+          </div>
+          <div id="stage" class="stage" role="group" aria-label="Device screenshots"></div>
+        </section>
+        <section class="context">
+          <div><h4>Starting conditions</h4><p id="prereq"></p></div>
+          <div id="links" class="links"></div>
+        </section>
+        <section class="all-steps"><h4>All steps</h4><ol id="step-list"></ol></section>
+      </div>
     </main>
     <aside id="chat" class="chat" aria-label="Side chat">
       <header class="chat-head"><h2>Side chat</h2><p id="chat-status" class="chat-status" role="status"></p></header>
+      <div class="chat-head"><p id="chat-mode" class="chat-note"></p><button id="chat-mode-switch" type="button" hidden></button></div>
+      <p id="chat-configure" class="chat-note"></p>
       <p id="chat-target" class="chat-note"></p>
       <p id="chat-simulators" class="chat-note" role="status"></p>
       <ol id="chat-messages" class="chat-messages" aria-live="polite"></ol>

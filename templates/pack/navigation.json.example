@@ -1,0 +1,14 @@
+{
+  "phone": {
+    "pages": {
+      "Reader": [[{"role": "NavigationBar", "identifier": "reader-header"}]]
+    },
+    "routes": [
+      {
+        "from": "Library", "to": "Reader",
+        "layouts": [[{"identifier": "library-list"}, {"role": "Button", "identifier": "open-test-document"}]],
+        "action": "tap", "control": {"identifier": "open-test-document"}
+      }
+    ]
+  }
+}

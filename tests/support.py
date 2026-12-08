@@ -11,11 +11,14 @@ import uuid
 SANDBOX = Path(tempfile.mkdtemp(prefix="companion-tests-"))
 for variable, name in (("COMPANION_DATA", "data"), ("COMPANION_STATE", "state"), ("COMPANION_CACHE", "cache")):
     os.environ[variable] = str(SANDBOX/name)
+# Unit tests use fake simctl output; never boot real simulators while they run.
+os.environ["COMPANION_BOOT_SIMULATORS"] = "0"
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT/"engine"), str(ROOT/"engine"/"chat"), str(ROOT/"engine"/"viewer")]
 
 FAKE_AGENT = [sys.executable, str(TESTS/"fake_agent.py"), "{prompt}"]
+FAKE_READ_ONLY_AGENT = [sys.executable, str(TESTS/"fake_read_only_agent.py"), "{prompt}"]
 CATALOG = {
     "title": "Example",
     "targets": {"phone": "com.example.app"},
@@ -53,7 +56,8 @@ def workspace(catalog=CATALOG, session=None, project=None):
     directory = paths.WORKSPACES/("ws-" + uuid.uuid4().hex[:8])
     (directory/"context").mkdir(parents=True)
     (directory/"runs").mkdir()
-    config = dict(title="Example", project=str(project), chat=dict(agent="fake", command=FAKE_AGENT),
+    config = dict(title="Example", project=str(project),
+                  chat=dict(agent="fake", command=FAKE_AGENT, mode="operate", operateConfirmed=True),
                   main=dict(agent="fake", session=session))
     (directory/"companion.json").write_text(json.dumps(config))
     (directory/"catalog.json").write_text(json.dumps(catalog))

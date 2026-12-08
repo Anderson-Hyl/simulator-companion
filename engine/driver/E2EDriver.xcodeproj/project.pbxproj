@@ -7,8 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		162246D41B9E198654A73E0D /* Driver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55454FDD784CD3C3D3C43945 /* Driver.swift */; };
 		2C12462DC6386392D0FF717C /* Driver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55454FDD784CD3C3D3C43945 /* Driver.swift */; };
+		45D371C077B371F0360B44FE /* MacDriverUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFF7A4C16CC184663BB41E9 /* MacDriverUITests.swift */; };
 		5832B4605F0915C8C0F9E334 /* PhoneDriverUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E56150FF7F869FE561CADE1 /* PhoneDriverUITests.swift */; };
+		72E9FF6329A1D5A45D835F38 /* HostMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8624ADBE33455A2F301C88 /* HostMacApp.swift */; };
 		77ED8506BDBA26A98698D088 /* WatchDriverUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8935C9230D588512E71512DE /* WatchDriverUITests.swift */; };
 		8FBE22C52C341FB69E3B393C /* HostPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BB5AC7CCB8178CFAC11686 /* HostPhoneApp.swift */; };
 		D120819C7D96D293BF565D62 /* HostWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCAC4F4B178CFEB0F842D7A5 /* HostWatchApp.swift */; };
@@ -30,16 +33,27 @@
 			remoteGlobalIDString = 391B833E484158C0495F75E6;
 			remoteInfo = HostPhone;
 		};
+		B67E11334B8ACD5905AEDCAD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 60218D1274A9642544893BD8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 796B8427929569DEF6908BC1;
+			remoteInfo = HostMac;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		240C80456C96DB527EF8A3F5 /* MacDriverUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MacDriverUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2BFF7A4C16CC184663BB41E9 /* MacDriverUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDriverUITests.swift; sourceTree = "<group>"; };
 		33BB5AC7CCB8178CFAC11686 /* HostPhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPhoneApp.swift; sourceTree = "<group>"; };
 		370A7B21CE53ADF185724EF6 /* HostPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HostPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		55454FDD784CD3C3D3C43945 /* Driver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Driver.swift; sourceTree = "<group>"; };
 		5E56150FF7F869FE561CADE1 /* PhoneDriverUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDriverUITests.swift; sourceTree = "<group>"; };
+		6D8624ADBE33455A2F301C88 /* HostMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostMacApp.swift; sourceTree = "<group>"; };
 		721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PhoneDriverUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		75B553B7C006AC6165BBEA72 /* HostWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HostWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8935C9230D588512E71512DE /* WatchDriverUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDriverUITests.swift; sourceTree = "<group>"; };
+		89A8BF1F8C585D0ECAA646B4 /* HostMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HostMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CFA04F945566E18ADCBC01AE /* WatchDriverUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WatchDriverUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DCAC4F4B178CFEB0F842D7A5 /* HostWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostWatchApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -77,6 +91,14 @@
 			path = WatchDriverUITests;
 			sourceTree = "<group>";
 		};
+		A8EA476BF8F29514F3EC0BC0 /* HostMac */ = {
+			isa = PBXGroup;
+			children = (
+				6D8624ADBE33455A2F301C88 /* HostMacApp.swift */,
+			);
+			path = HostMac;
+			sourceTree = "<group>";
+		};
 		B10FD3CA1C28732F63D7D828 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
@@ -88,8 +110,10 @@
 		B201A7C1CA556E0FB3F10171 = {
 			isa = PBXGroup;
 			children = (
+				A8EA476BF8F29514F3EC0BC0 /* HostMac */,
 				56F53E09D247CB22A0A3108F /* HostPhone */,
 				217000DE8F15DFBFBBFD7CD8 /* HostWatch */,
+				EF8E700D316A24A902D6FF02 /* MacDriverUITests */,
 				55B143D401D3E29F22AFDC47 /* PhoneDriverUITests */,
 				B10FD3CA1C28732F63D7D828 /* Shared */,
 				8C664A2FAD5E5A3CBCA14DBC /* WatchDriverUITests */,
@@ -100,12 +124,22 @@
 		DA7AFBDCCE196CFD6E2F2C89 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				89A8BF1F8C585D0ECAA646B4 /* HostMac.app */,
 				370A7B21CE53ADF185724EF6 /* HostPhone.app */,
 				75B553B7C006AC6165BBEA72 /* HostWatch.app */,
+				240C80456C96DB527EF8A3F5 /* MacDriverUITests.xctest */,
 				721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */,
 				CFA04F945566E18ADCBC01AE /* WatchDriverUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		EF8E700D316A24A902D6FF02 /* MacDriverUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2BFF7A4C16CC184663BB41E9 /* MacDriverUITests.swift */,
+			);
+			path = MacDriverUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -127,6 +161,24 @@
 			productName = HostPhone;
 			productReference = 370A7B21CE53ADF185724EF6 /* HostPhone.app */;
 			productType = "com.apple.product-type.application";
+		};
+		3AE504EE0A7E4EFA64A6F7C2 /* MacDriverUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F856C9EE0B93257B943919BB /* Build configuration list for PBXNativeTarget "MacDriverUITests" */;
+			buildPhases = (
+				99FACF89D1A6EA803E248859 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E4E04B4419E1D31E910BC240 /* PBXTargetDependency */,
+			);
+			name = MacDriverUITests;
+			packageProductDependencies = (
+			);
+			productName = MacDriverUITests;
+			productReference = 240C80456C96DB527EF8A3F5 /* MacDriverUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		4E0224BBA7D9C220ED76B990 /* HostWatch */ = {
 			isa = PBXNativeTarget;
@@ -163,6 +215,23 @@
 			productReference = 721DF9176953162C3641A807 /* PhoneDriverUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		796B8427929569DEF6908BC1 /* HostMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 037D4A149D8A40921AB5CE49 /* Build configuration list for PBXNativeTarget "HostMac" */;
+			buildPhases = (
+				5513A45B7AE83CEE3213F4F1 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HostMac;
+			packageProductDependencies = (
+			);
+			productName = HostMac;
+			productReference = 89A8BF1F8C585D0ECAA646B4 /* HostMac.app */;
+			productType = "com.apple.product-type.application";
+		};
 		C082A3C9AECADFE668BBAC87 /* WatchDriverUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA756C853897C80DD528411E /* Build configuration list for PBXNativeTarget "WatchDriverUITests" */;
@@ -194,6 +263,11 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 					};
+					3AE504EE0A7E4EFA64A6F7C2 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+						TestTargetID = 796B8427929569DEF6908BC1;
+					};
 					4E0224BBA7D9C220ED76B990 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
@@ -202,6 +276,10 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 						TestTargetID = 391B833E484158C0495F75E6;
+					};
+					796B8427929569DEF6908BC1 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
 					};
 					C082A3C9AECADFE668BBAC87 = {
 						DevelopmentTeam = "";
@@ -224,8 +302,10 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				796B8427929569DEF6908BC1 /* HostMac */,
 				391B833E484158C0495F75E6 /* HostPhone */,
 				4E0224BBA7D9C220ED76B990 /* HostWatch */,
+				3AE504EE0A7E4EFA64A6F7C2 /* MacDriverUITests */,
 				736B7B8E88000CCA3652ECF3 /* PhoneDriverUITests */,
 				C082A3C9AECADFE668BBAC87 /* WatchDriverUITests */,
 			);
@@ -242,11 +322,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5513A45B7AE83CEE3213F4F1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				72E9FF6329A1D5A45D835F38 /* HostMacApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		90836ADC2FF9CCB1555DB877 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				D120819C7D96D293BF565D62 /* HostWatchApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99FACF89D1A6EA803E248859 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				162246D41B9E198654A73E0D /* Driver.swift in Sources */,
+				45D371C077B371F0360B44FE /* MacDriverUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -280,9 +377,30 @@
 			target = 4E0224BBA7D9C220ED76B990 /* HostWatch */;
 			targetProxy = 07E8FD0F5A312BBE5DF7CC3F /* PBXContainerItemProxy */;
 		};
+		E4E04B4419E1D31E910BC240 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 796B8427929569DEF6908BC1 /* HostMac */;
+			targetProxy = B67E11334B8ACD5905AEDCAD /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		10773729EE9010C2F06F0791 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostmac";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
 		3655FACE889179FA67777839 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -356,6 +474,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -383,6 +502,24 @@
 				TEST_TARGET_NAME = HostPhone;
 			};
 			name = Release;
+		};
+		3D16F3A2C855AE045C12153A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.macdriver";
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = HostMac;
+			};
+			name = Debug;
 		};
 		3D7E09DB4FDFF0FB95290D47 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -451,6 +588,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -472,6 +610,22 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		5D90E9CEAD791FEC6A81FA4F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.hostmac";
+				SDKROOT = macosx;
 			};
 			name = Release;
 		};
@@ -525,6 +679,24 @@
 			};
 			name = Release;
 		};
+		A70917000ABA102AE06C9571 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "dev.simulator-companion.macdriver";
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = HostMac;
+			};
+			name = Release;
+		};
 		AFDB72199C3D9765B957400A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -541,6 +713,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		037D4A149D8A40921AB5CE49 /* Build configuration list for PBXNativeTarget "HostMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				10773729EE9010C2F06F0791 /* Debug */,
+				5D90E9CEAD791FEC6A81FA4F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		0878C78D9B4FF65AC2CA8FD3 /* Build configuration list for PBXNativeTarget "HostPhone" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -582,6 +763,15 @@
 			buildConfigurations = (
 				AFDB72199C3D9765B957400A /* Debug */,
 				5C1099F0E93F451A6841291F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F856C9EE0B93257B943919BB /* Build configuration list for PBXNativeTarget "MacDriverUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3D16F3A2C855AE045C12153A /* Debug */,
+				A70917000ABA102AE06C9571 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

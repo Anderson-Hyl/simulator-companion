@@ -32,5 +32,8 @@ if script.get("lock"):
     import simulator_lock
     subprocess.run(["shlock", "-p", os.environ["CHAT_TURN_PID"], "-f", str(simulator_lock.path())], check=True)
 time.sleep(script.get("sleep", 0))
-print(script.get("answer", "ok"))
+if "check_environment" in script:
+    print("present" if script["check_environment"] in os.environ else "absent")
+else:
+    print(script.get("answer", "ok"))
 sys.exit(script.get("exit", 0))

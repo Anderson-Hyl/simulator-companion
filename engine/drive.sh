@@ -1,6 +1,7 @@
 #!/bin/bash
 # Send one command to the attached simulator driver, or inspect its liveness with --health.
 set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
 side="$1"
 root="${DRIVER_ROOT:?Run it through the runner, or first eval "$(companion env <workspace>)"}"
 directory="$root/$side"
@@ -33,11 +34,21 @@ check_driver() {
 }
 check_driver
 if [ "$2" = --health ]; then exit 0; fi
-timeout_seconds="${3:-30}"
+command="$2"
+if [ "$command" = - ]; then IFS= read -rd '' command || [ -n "$command" ]; fi
+if [ "${COMPANION_TRACE_DRIVE:-}" = "1" ] && [ -n "${RUN_DIR:-}" ]; then
+    printf '%s' "$command" | python3 "$here/timeline.py" --drive "$RUN_DIR" "${COMPANION_TRACE_CASE:-}" "${COMPANION_TRACE_STEP:-}" "$side" 2>/dev/null || true
+fi
+timeout_seconds="${3:-}"
+if [ -z "$timeout_seconds" ]; then
+    timeout_seconds="$(printf '%s' "$command" | PYTHONPATH="$here" python3 -c 'import json, sys; from packkit import driver_wait_seconds; print(driver_wait_seconds(json.load(sys.stdin)["action"]))')"
+fi
 identifier="$(date +%s)-$$-$RANDOM"
 command_path="$directory/cmd-$identifier.json"
+# The transient request may hold credential input.
+umask 077
 trap 'rm -f "$command_path" "$directory/.cmd-$identifier.tmp"' EXIT
-printf '%s' "$2" > "$directory/.cmd-$identifier.tmp"
+printf '%s' "$command" > "$directory/.cmd-$identifier.tmp"
 mv "$directory/.cmd-$identifier.tmp" "$command_path"
 deadline=$(( SECONDS + timeout_seconds ))
 last_check=$SECONDS
@@ -47,7 +58,7 @@ while [ ! -f "$directory/res-$identifier.json" ]; do
         last_check=$SECONDS
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
-        reason="The $side test runner did not answer within ${timeout_seconds}s."
+        reason="The $side test runner did not answer within ${timeout_seconds}s. Command completion is unknown; inspect the screen before repeating input."
         if [ -s "$root/$side.current" ]; then printf '%s\n' "$reason" > "$directory/connection-error.txt"; fi
         fail_driver "$reason"
     fi

@@ -1,15 +1,22 @@
 #!/bin/bash
-# Remove the command, skill links and hook that install.sh created. Workspaces, packs, the outbox and
-# driver builds stay; their folders are printed at the end.
+# Remove the command, skill links and hooks that install.sh created. Workspaces, packs, the outbox
+# and caches stay; their folders are printed at the end.
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
-remove_link() {
-    if [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; then rm "$1"; echo "removed $1"; fi
-}
-remove_link "$HOME/.local/bin/companion" "$root/bin/companion"
-for skills in "$HOME/.kiro/skills" "$HOME/.claude/skills" "$HOME/.codex/skills"; do
-    remove_link "$skills/simulator-companion" "$root"
-done
-hook="$HOME/.kiro/hooks/simulator-companion-handoff.json"
-if [ -f "$hook" ] && grep -qF "$root/engine/chat/handoff.py" "$hook"; then rm "$hook"; echo "removed $hook"; fi
+link="$HOME/.local/bin/companion"
+if [ -L "$link" ] && [ "$(readlink "$link")" = "$root/bin/companion" ]; then
+    rm "$link"
+    echo "removed $link"
+fi
+/usr/bin/python3 - "$root" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "engine"))
+import agents  # noqa: E402
+
+for item in agents.uninstall_all(root=root):
+    print(f"removed {item}")
+PY
 echo "Kept: ~/.local/share/simulator-companion, ~/.local/state/simulator-companion, ~/Library/Caches/simulator-companion"

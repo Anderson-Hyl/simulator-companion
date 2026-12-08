@@ -1,19 +1,26 @@
 #!/bin/bash
-# Run one driver's xcodebuild session without letting it boot its simulator.
-# Usage: driver-session.sh <udid> <pid file> <error file> <command...>
+# Run one driver's xcodebuild session without letting it boot a simulator.
+# Usage: driver-session.sh <udid-or-host> <pid file> <error file> <command...>
 #
-# xcodebuild boots a shut-down simulator when it starts, and relaunches a test runner that died,
-# booting the simulator again. When Xcode's DeviceHub quit on 2026-11-20 it shut both simulators
-# down, and the driver sessions booted them again 20 s later with fresh apps. Killing such a session
-# afterwards shut them down once more. So restart-drivers.sh starts a session only on a booted
-# simulator, and this wrapper ends the session as soon as the simulator leaves the booted state,
-# before xcodebuild can boot it. The reason goes to the error file, which drive.sh reports.
+# When <udid-or-host> is empty or "host" (macOS targets), runs the command directly without simctl.
+# For simulator targets, xcodebuild boots a shut-down simulator when it starts or relaunches a dead
+# runner, so this wrapper ends the session as soon as its simulator leaves the booted state.
 set -uo pipefail
 udid="$1"; pid_file="$2"; error_file="$3"; shift 3
 "$@" &
 child=$!
 printf '%s\n' "$child" > "$pid_file"
-trap 'kill "$child" 2>/dev/null' TERM INT HUP
+stop_session() {
+    trap '' TERM INT HUP
+    kill %1 2>/dev/null
+    wait "$child"
+    exit 143
+}
+trap stop_session TERM INT HUP
+if [ -z "$udid" ] || [ "$udid" = host ]; then
+    wait "$child"
+    exit $?
+fi
 while kill -0 "$child" 2>/dev/null; do
     # A failed listing says nothing about the device, so only a listed, non-booted device counts.
     line="$(xcrun simctl list devices 2>/dev/null | grep -F "($udid)" || true)"
@@ -21,7 +28,7 @@ while kill -0 "$child" 2>/dev/null; do
         state="$(printf '%s' "$line" | sed -E 's/.*\(([A-Za-z ]+)\)[[:space:]]*$/\1/')"
         printf 'The simulator %s is %s, so its driver stopped instead of booting it again. Boot it only if the person asks: booting starts its apps fresh.\n' \
             "$udid" "$state" > "$error_file"
-        kill "$child" 2>/dev/null
+        kill %1 2>/dev/null
         break
     fi
     sleep 1

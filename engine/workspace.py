@@ -8,6 +8,7 @@ A workspace is a directory with `companion.json`:
     "repositories": ["/path/to/repository"],    # optional; defaults to [project]
     "pack": "my-app",                           # optional; a name under the packs folder or a path
     "simulators": {"phone": "<udid>", "watch": "<udid>"},   # optional; env PHONE_UDID/WATCH_UDID win
+    "bootSimulators": true,                     # optional; false requires a manual boot
     "chat": {"agent": "kiro-cli", "command": ["kiro-cli", "chat", "--no-interactive", "{prompt}"]},
     "main": {"agent": "kiro-cli", "session": "<main session ID>"}
   }
@@ -23,6 +24,29 @@ import paths
 
 CONFIG = "companion.json"
 RUN_STAMP = re.compile(r"(\d{8}-\d{6})")
+
+
+RUNNER_LOCK = ".runner.lock"
+STOP_REQUEST = ".stop-requested"
+
+
+def repair_decision(directory, repair_id):
+    try:
+        return (directory/f".repair-{repair_id}.decision").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def settle_repair(directory, repair_id, decision):
+    """Publish Skip or completion atomically; the first decision owns the outcome."""
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory, prefix=".repair-decision-") as source:
+        source.write(decision)
+        source.flush()
+        try:
+            os.link(source.name, directory/f".repair-{repair_id}.decision")
+        except FileExistsError:
+            return repair_decision(directory, repair_id)
+    return decision
 
 
 def run_started(path):
@@ -75,11 +99,28 @@ class Workspace:
 
     @property
     def pack(self):
+        """The shared app pack named in companion.json (`pack`), or None."""
         name = self.config.get("pack")
         if not name:
             return None
         path = Path(os.path.expanduser(name))
         return (path if path.is_absolute() else paths.PACKS/name).resolve()
+
+    @property
+    def feature_pack(self):
+        """The workspace's own feature pack (`<workspace>/pack/`), layered over the app pack, or None."""
+        path = (self.directory/"pack").resolve()
+        # Existing workspaces can explicitly bind this directory as their only app pack.
+        return path if path.is_dir() and path != self.pack else None
+
+    @property
+    def pack_layers(self):
+        """Packs to search, most specific first: the feature pack, then the shared app pack."""
+        return [p for p in (self.feature_pack, self.pack) if p]
+
+    def pack_file(self, name):
+        """The first pack layer's `name` file, or None."""
+        return next((p/name for p in self.pack_layers if (p/name).is_file()), None)
 
     @property
     def repositories(self):

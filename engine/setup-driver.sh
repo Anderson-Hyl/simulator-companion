@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the XCUITest driver for the selected simulators into $E2E_WORK; nothing is written into a project.
+# Build the XCUITest drivers for the selected targets into $E2E_WORK; nothing is written into a project.
 # The engine ships the generated E2EDriver.xcodeproj, so XcodeGen is needed only after editing project.yml
 # (regenerate with `xcodegen generate` in engine/driver and keep the result).
 set -euo pipefail
@@ -13,9 +13,17 @@ if [ ! -d E2EDriver.xcodeproj ]; then
     command -v xcodegen >/dev/null || { echo "The driver project is missing and XcodeGen is not installed." >&2; exit 2; }
     xcodegen generate --quiet
 fi
+seen_builds=""
 for side in "${sides[@]}"; do
-    if [ "$side" = phone ]; then scheme=PhoneDriver; destination="platform=iOS Simulator,id=$PHONE_UDID"
-    else scheme=WatchDriver; destination="platform=watchOS Simulator,id=$WATCH_UDID"; fi
-    xcodebuild -project E2EDriver.xcodeproj -scheme "$scheme" -destination "$destination" \
-        -derivedDataPath "$work/dd" build-for-testing 2>&1 | grep -E "error:|TEST BUILD"
+    eval "$(python3 "$here/target-info.py" "$side")"
+    build_key="${target_scheme}|${target_destination}"
+    case "$seen_builds" in *"|$build_key|"*) continue ;; esac
+    seen_builds="${seen_builds}|${build_key}|"
+    build_log="$work/build-$side.log"
+    if ! xcodebuild -project E2EDriver.xcodeproj -scheme "$target_scheme" -destination "$target_destination" \
+        -derivedDataPath "$work/dd" build-for-testing > "$build_log" 2>&1; then
+        tail -40 "$build_log" >&2
+        exit 1
+    fi
+    grep -E "TEST BUILD (SUCCEEDED|FAILED)" "$build_log" || true
 done

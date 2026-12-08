@@ -46,6 +46,8 @@ a {color: var(--cobalt); text-underline-offset: 3px}
 .masthead button {background: transparent; color: #EEF2EF; border-color: #4A544F}
 .masthead button.primary {background: #EEF2EF; color: var(--graphite); border-color: #EEF2EF}
 .masthead button.primary:enabled:hover {background: #fff}
+.masthead button.danger {background: var(--fail); color: #fff; border-color: var(--fail)}
+.masthead button.danger:enabled:hover {background: #9F2E26; border-color: #9F2E26}
 
 /* Three columns that scroll on their own: cases, the selected case, the side chat. */
 .bench {display: grid; grid-template-columns: 268px minmax(0, 1fr) 380px; height: calc(100dvh - var(--masthead))}
@@ -67,13 +69,21 @@ a {color: var(--cobalt); text-underline-offset: 3px}
 .library input {position: sticky; top: -14px; z-index: 1; width: 100%; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet);
   box-shadow: 0 -14px 0 var(--bench), 0 8px 0 var(--bench)}
 .summary {color: var(--slate); font-size: 12px; margin: 8px 2px 4px}
+.summary-nav {display: grid; gap: 2px; width: 100%; text-align: left; margin: 8px 0 6px; padding: 8px 10px;
+  border: 1px solid var(--rule); border-left: 3px solid var(--state, var(--rule)); border-radius: 6px; background: var(--bench)}
+.summary-nav:hover {background: #DCE2DE}
+.summary-nav[aria-current=true] {background: var(--sheet); border-color: var(--rule); border-left-color: var(--cobalt)}
+.summary-nav-top {display: flex; align-items: baseline; justify-content: space-between; gap: 8px}
+.summary-nav-top strong {font-size: 13px; font-weight: 700; color: var(--graphite)}
+.summary-nav-state {font-size: 11px; font-weight: 600; color: var(--state, var(--slate)); white-space: nowrap}
+.summary-nav-sub {font-size: 11.5px; color: var(--slate)}
 .library h3 {font-size: 12px; font-weight: 600; color: var(--slate); margin: 16px 6px 4px}
-.case-row {display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; width: 100%;
+.case-row {display: grid; grid-template-columns: fit-content(34%) minmax(0, 1fr) auto; gap: 6px; align-items: baseline; width: 100%;
   text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 0 4px 4px 0; background: none; padding: 5px 8px 5px 7px; font-weight: 400}
 .case-row:hover {background: #DCE2DE}
 .case-row[aria-current=true] {background: var(--sheet); border-left-color: var(--cobalt)}
-.case-row b {font-family: var(--figures); font-weight: 700; font-size: 13px}
-.case-name {font-size: 13px; line-height: 1.35}
+.case-row b {font-family: var(--figures); font-weight: 700; font-size: 13px; overflow-wrap: anywhere}
+.case-name {font-size: 13px; line-height: 1.35; overflow-wrap: break-word}
 .case-state {font-size: 11px; font-weight: 600; white-space: nowrap}
 .case-row[data-state=MANUAL] b {color: var(--slate)}
 .empty {color: var(--slate); padding: 10px 6px}
@@ -90,8 +100,10 @@ a {color: var(--cobalt); text-underline-offset: 3px}
 
 /* Case header */
 .case-head {max-width: 78ch}
-.case-ref {display: flex; gap: 10px; align-items: baseline; color: var(--slate); font-size: 13px}
+.case-ref {display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; color: var(--slate); font-size: 13px}
 .case-ref b {font-family: var(--figures); font-size: 15px; color: var(--graphite)}
+.back-link {margin-left: auto; padding: 3px 9px; font-size: 12px; font-weight: 600; background: transparent; border-color: var(--rule); color: var(--slate)}
+.back-link:enabled:hover {color: var(--graphite); background: var(--bench)}
 .case-head h2 {font-size: 24px; line-height: 1.2; font-weight: 600; margin: 4px 0 8px; text-wrap: balance}
 .verdict-line {font-size: 15px; padding-left: 11px; border-left: 3px solid var(--state, var(--rule))}
 .case-actions {display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px}
@@ -136,9 +148,87 @@ a {color: var(--cobalt); text-underline-offset: 3px}
   border-left: 3px solid var(--state, var(--idle))}
 .result strong {color: var(--state, var(--graphite)); font-size: 13px}
 .result p {margin-top: 3px}
-.observations {margin-top: 14px; display: grid; gap: 6px; max-width: 64ch}
-.observations li {font-size: 13px; color: var(--slate); padding-left: 14px; position: relative}
-.observations li::before {content: ""; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--rule)}
+.observations {margin-top: 14px; display: grid; gap: 5px; max-width: 68ch; max-height: 320px; overflow: auto; scrollbar-width: thin}
+.obs-row {display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; color: var(--slate); padding: 3px 6px 3px 16px; border-radius: 5px; position: relative}
+.obs-row::before {content: ""; position: absolute; left: 4px; top: .78em; width: 6px; height: 6px; border-radius: 50%; background: var(--rule)}
+.obs-row[data-active=true] {background: color-mix(in srgb, var(--cobalt) 8%, var(--sheet)); color: var(--graphite)}
+.obs-row[data-active=true]::before {background: var(--cobalt); animation: pulse 1.2s ease-in-out infinite}
+.obs-time {font-family: var(--code); font-size: 11px; color: var(--idle); font-variant-numeric: tabular-nums; flex-shrink: 0}
+.obs-phase {font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: var(--bench); color: var(--slate); flex-shrink: 0}
+.obs-row[data-phase=driver] .obs-phase {background: #E2E7EE; color: #364B68}
+.obs-row[data-phase=setup] .obs-phase {background: #EFE7D6; color: #7C5310}
+.obs-row[data-phase=action] .obs-phase {background: #E1E7FC; color: #243EA8}
+.obs-row[data-phase=check] .obs-phase {background: #DFEFE6; color: #24633E}
+.obs-row[data-phase=prepare] .obs-phase {background: #EAE3F7; color: #533899}
+.obs-row[data-phase=output] .obs-phase {background: #E6EAE7; color: #3D4742}
+.obs-row[data-phase=evidence] .obs-phase {background: #ECEAE3; color: #5D5342}
+.obs-row[data-phase=finding] .obs-phase {background: #D8ECDF; color: #1E5A38}
+
+/* Run summary view */
+.run-summary {display: grid; gap: 20px; max-width: 88ch}
+.summary-runs {display: flex; flex-wrap: wrap; gap: 6px; align-items: center}
+.summary-head {display: grid; gap: 10px}
+.summary-badges {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.status-pill, .scope-pill {display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--state, var(--slate)) 14%, var(--sheet)); color: var(--state, var(--graphite))}
+.scope-pill {background: var(--bench); color: var(--slate); font-weight: 600}
+.scope-pill[data-scope=single], .scope-pill[data-scope=partial] {background: #F4EBD7; color: #7C5310}
+.summary-title {font-size: 24px; line-height: 1.2; font-weight: 600; text-wrap: balance}
+.summary-headline {font-size: 16px; font-weight: 500}
+.summary-meta {font-size: 12.5px; color: var(--slate); overflow-wrap: anywhere}
+.summary-actions {display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center}
+.copy-wrap {display: inline-flex; align-items: center; gap: 8px}
+.copy-status {font-size: 12px; font-weight: 600; color: var(--pass); min-height: 1em}
+.takeaway {padding: 14px 16px; border-radius: 8px; background: var(--bench); border-left: 3px solid var(--graphite); display: grid; gap: 8px}
+.takeaway h3, .summary-section h3 {font-size: 14px; font-weight: 700; letter-spacing: .01em; color: var(--graphite)}
+.takeaway-list {list-style: disc; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px}
+.summary-section {display: grid; gap: 10px}
+.issue-group-banner {padding: 11px 14px; border-radius: 7px; border-left: 3px solid var(--state, var(--blocked));
+  background: color-mix(in srgb, var(--state, var(--blocked)) 10%, var(--sheet)); display: grid; gap: 4px; font-size: 13px}
+.issue-group-hint {color: var(--slate); font-size: 12.5px}
+.finding-cards {display: grid; gap: 10px}
+.finding-card {padding: 13px 15px; border: 1px solid var(--rule); border-left: 3px solid var(--state, var(--rule)); border-radius: 7px;
+  background: var(--sheet); display: grid; gap: 8px}
+.finding-head {display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px}
+.finding-id {font-family: var(--figures); font-size: 14px; font-weight: 700}
+.finding-title {font-size: 14px; font-weight: 600}
+.finding-right {margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px}
+.finding-meta {font-size: 12px; color: var(--slate)}
+.finding-review {font-size: 11.5px; font-weight: 600; color: var(--pass)}
+.finding-inspect {padding: 3px 9px; font-size: 12px; min-block-size: 26px}
+.finding-hint {font-size: 12.5px; color: var(--slate)}
+.finding-detail {font-size: 13.5px; overflow-wrap: anywhere}
+.finding-detail[data-source=boilerplate] {color: var(--slate)}
+.finding-list {display: grid; gap: 4px; padding-left: 2px; font-size: 13px}
+.finding-list li {display: flex; align-items: baseline; gap: 7px}
+.finding-item-text {min-width: 0; overflow-wrap: anywhere}
+.finding-item-expected {color: var(--slate); font-size: 12.5px}
+.finding-tag {font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; flex-shrink: 0;
+  background: color-mix(in srgb, var(--state, var(--slate)) 14%, var(--sheet)); color: var(--state, var(--slate))}
+.finding-review-actions {display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px}
+.finding-review-actions button {font-size: 12px; padding: 4px 10px; min-block-size: 28px}
+.finding-evidence {display: grid; gap: 8px; padding-top: 2px}
+.card-thumbs {display: flex; flex-wrap: wrap; gap: 8px}
+.card-thumbs img {display: block; height: 116px; border-radius: 8px; border: 1px solid var(--rule); background: var(--graphite)}
+.finding-links {display: flex; flex-wrap: wrap; gap: 10px; font-size: 12.5px}
+.finding-note {color: var(--slate)}
+.boundary-grid {display: grid; gap: 12px}
+.boundary-block {padding: 12px 14px; border: 1px solid var(--rule); border-radius: 7px; background: var(--bench); display: grid; gap: 8px}
+.boundary-block h4 {font-size: 13px; font-weight: 600; color: var(--slate)}
+.boundary-list {display: grid; gap: 6px}
+.boundary-link {display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+  padding: 6px 9px; background: var(--sheet); border-color: var(--rule); font-weight: 400; font-size: 13px}
+.boundary-link b {font-family: var(--figures); font-weight: 700}
+.boundary-link small {margin-left: auto; font-size: 11.5px; color: var(--slate)}
+.coverage-row {display: grid; gap: 6px; padding: 6px 0; border-top: 1px solid var(--rule)}
+.coverage-row:first-child {border-top: 0; padding-top: 0}
+.coverage-row code {font: 12px/1.4 var(--code); overflow-wrap: anywhere}
+.coverage-chips {display: flex; flex-wrap: wrap; gap: 6px}
+.coverage-chip {font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--sheet);
+  border-color: var(--state, var(--rule)); color: var(--state, var(--slate))}
+.obs-text {min-width: 0; overflow-wrap: anywhere}
+.obs-live {margin-left: auto; font-family: var(--code); font-size: 11px; font-weight: 600; color: var(--cobalt); white-space: nowrap}
+@keyframes pulse {0%, 100% {opacity: 1} 50% {opacity: .35}}
 
 /* The device stage: screenshots inside drawn phone and watch frames, on a bench mat.
    --screen is the phone screen height. The two devices with frames, gap and padding are 1.05 of it
@@ -148,8 +238,8 @@ a {color: var(--cobalt); text-underline-offset: 3px}
   background-color: var(--mat);
   background-image: linear-gradient(#cfd7d2 1px, transparent 1px), linear-gradient(90deg, #cfd7d2 1px, transparent 1px);
   background-size: 24px 24px}
-.devices {display: flex; gap: 26px; align-items: flex-end}
-.device {display: flex; flex-direction: column; align-items: center; gap: 8px}
+.devices {display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-end}
+.device {display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%}
 .device a {display: block; background: var(--graphite); position: relative}
 .device img {display: block; animation: appear .18s ease-out}
 .device.phone a {padding: 8px; border-radius: 32px}
@@ -157,10 +247,17 @@ a {color: var(--cobalt); text-underline-offset: 3px}
 .device.watch a {padding: 13px; border-radius: 46px}
 .device.watch a::after {content: ""; position: absolute; right: -6px; top: 26%; width: 6px; height: 30px; border-radius: 0 3px 3px 0; background: #3A433E}
 .device.watch img {height: calc(var(--screen) * .7); border-radius: 33px}
+.device.ipad a {padding: 10px; border-radius: 22px}
+.device.ipad img {max-height: var(--screen); max-width: min(72cqw, calc(var(--screen) * 1.35)); width: auto; height: auto; border-radius: 14px}
+.device.mac a {padding: 24px 6px 6px; border-radius: 11px; background: #2B322E; box-shadow: 0 8px 24px rgba(0, 0, 0, .14)}
+.device.mac a::before {content: ""; position: absolute; top: 8px; left: 11px; width: 8px; height: 8px; border-radius: 50%; background: #E06C60; box-shadow: 14px 0 0 #E5B567, 28px 0 0 #68B378}
+.device.mac img, .device.headless img {max-height: var(--screen); max-width: min(78cqw, 760px); width: auto; height: auto; border-radius: 6px}
 .device figcaption {font-size: 12px; font-weight: 600; color: var(--slate)}
 .device.empty .no-shot {display: grid; place-items: center; text-align: center; padding: 18px; color: var(--slate); font-size: 13px;
   border: 2px dashed #B9C3BD; border-radius: 30px; width: calc(var(--screen) * .46); height: var(--screen)}
 .device.watch.empty .no-shot {border-radius: 44px; width: calc(var(--screen) * .6); height: calc(var(--screen) * .7)}
+.device.ipad.empty .no-shot {border-radius: 20px; width: calc(var(--screen) * .72); height: var(--screen)}
+.device.mac.empty .no-shot {border-radius: 11px; width: min(68cqw, calc(var(--screen) * 1.35)); height: calc(var(--screen) * .82)}
 .stage-hint {font-size: 12px; color: var(--slate); margin-top: 10px}
 .stage-hint:empty {display: none}
 .stage-hint button {padding: 1px 6px; font-size: 12px}
@@ -225,7 +322,14 @@ a {color: var(--cobalt); text-underline-offset: 3px}
 .md th {background: var(--bench); font-weight: 600}
 .chat-activity {font-size: 12px; color: var(--slate); overflow-wrap: anywhere}
 .chat-warning {font-size: 12.5px; color: var(--fail); padding: 6px 8px; border-radius: 5px; background: color-mix(in srgb, var(--fail) 9%, var(--sheet))}
-.chat-message button {align-self: flex-start; font-size: 12px; padding: 3px 8px}
+.chat-message button, #chat-mode-switch {align-self: flex-start; font-size: 12px; padding: 3px 8px}
+#chat-mode-switch {white-space: nowrap}
+.chat-detail, .proposal-card {border-top: 1px solid var(--rule); padding-top: 6px; overflow-wrap: anywhere}
+.chat-detail summary {cursor: pointer; font-size: 12px; color: var(--slate)}
+.chat-detail ul {list-style: disc; padding-left: 16px; margin: 4px 0; font-size: 12px}
+.proposal-card {display: grid; gap: 5px}
+.proposal-card pre {max-height: 220px; overflow: auto; white-space: pre; font: 12px/1.4 var(--code); background: var(--bench); padding: 5px}
+.proposal-actions {display: flex; gap: 6px}
 .outbox {font-size: 13px; border-top: 1px solid var(--rule); padding-top: 8px}
 .outbox summary {cursor: pointer; font-weight: 600}
 #outbox-count {color: var(--slate); font-weight: 400; margin-left: 4px}
@@ -258,7 +362,7 @@ button.reference span {color: var(--slate); font-size: 11px}
 @media (max-width: 1280px) {
   .bench {grid-template-columns: 190px minmax(0, 1fr) 320px}
   .case-name {white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
-  .case-row {grid-template-columns: 28px minmax(0, 1fr)}
+  .case-row {grid-template-columns: fit-content(34%) minmax(0, 1fr)}
   .case-state {grid-column: 2}
 }
 /* The case list moves above the case so the chat keeps its column beside it. */

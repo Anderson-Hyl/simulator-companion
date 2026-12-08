@@ -1,16 +1,8 @@
-"""Side chat: one conversation about a workspace, answered by any non-interactive agent CLI.
-
-Each turn starts a new CLI process that reads one context file: the brief the main session
-wrote, what changed since that brief, the workspace's layout and recent evidence, the outbox with the
-main session's decisions, and the conversation so far. No CLI session feature is used, so one command
-template per CLI is the whole adapter. The workspace's companion.json holds that template under
-"chat" and the main session under "main".
-
-The process is not sandboxed: `sandbox-exec` also cuts it off from the simulators (setuid `ps`
-is refused and CoreSimulator reports the devices as not booted). The repositories are compared
-before and after every turn instead, and any change goes to the main session as a warning.
-"""
+"""One workspace conversation, with pinned Ask and Operate adapters and saved context per turn."""
+from collections import deque
+from contextlib import ExitStack
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,13 +10,20 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
+import agents  # noqa: E402
+import chat_storage  # noqa: E402
 import handoff  # noqa: E402
 import paths  # noqa: E402
+import sandbox  # noqa: E402
+from sandbox import snapshot_repository  # noqa: E402
+from timeline import redact_catalog_input, redact_driver_event  # noqa: E402
+from proposals import IDENTIFIER, Proposals, overlaps_protected, split as split_proposals  # noqa: E402
 import simulator_lock  # noqa: E402
 from workspace import Workspace, run_started  # noqa: E402
 
@@ -33,16 +32,18 @@ HISTORY_LIMIT = 60_000
 KEEP_RECENT = 6
 MESSAGE_LIMIT = 16_000
 # Folders whose changes are evidence or chat state, not companion edits worth reporting.
-UNREPORTED = {"runs", ".chat", ".fixtures", "__pycache__", ".git", ".server.json", ".server.log"}
+UNREPORTED = {"runs", ".chat", ".fixtures", "__pycache__", ".git", ".server.json", ".server.log", ".run-admission.lock"}
 REFERENCE = re.compile(r"\[run (\S+) · case (\S+)(?: · step (\S+))?\]")
 CODE_SPAN = re.compile(r"`([^`\n]{1,300})`")
 # Files a run folder holds that the page can show: screenshots, logs, proofs and trees.
 EVIDENCE_SUFFIXES = {".png", ".txt", ".log", ".json", ".md"}
 # Files every run folder has; a bare mention cannot say which run it means.
-RUN_FILES = {"runner.log", "report.md", "events.jsonl", "events.en.jsonl"}
+RUN_FILES = {"runner.log", "report.md", "events.jsonl"}
 # How many earlier runs a bare file name is looked up in.
 EVIDENCE_RUNS = 20
 CHANGED_LIMIT = 40
+PAGE_GUIDE = paths.ROOT/"references"/"page.md"
+STOP_GRACE = 2
 PROMPT = ("You are the side chat of a simulator test companion. First read {context}: it holds your "
           "instructions, the context and the conversation. Then answer the latest user message at its end, "
           "in the language that message is written in.")
@@ -52,12 +53,14 @@ def now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+class TurnStopped(Exception):
+    pass
+
+
 class SideChat:
     def __init__(self, directory):
         self.root = Path(directory).resolve()
         self.workspace = Workspace(self.root)
-        if not self.workspace.chat.get("command"):
-            raise ValueError("companion.json needs chat.command.")
         self.loaded = self.workspace.config_path.stat().st_mtime_ns
         self.directory = self.workspace.chat_directory
         self.transcript = self.directory/"messages.jsonl"
@@ -66,9 +69,12 @@ class SideChat:
         self.turn = None
         self.stopping = False
         self.evidence_cache = {}
+        self.failures = deque(maxlen=8)
 
     def refresh(self):
         """Reread companion.json when it changed, for example after `companion bind`."""
+        if self.turn:
+            return self.workspace  # The admitted turn owns this workspace snapshot.
         stamp = self.workspace.config_path.stat().st_mtime_ns
         if stamp != self.loaded:
             self.workspace, self.loaded = Workspace(self.root), stamp
@@ -87,15 +93,17 @@ class SideChat:
         return self.workspace.main.get("session")
 
     @property
-    def agent(self):
-        return self.workspace.chat.get("agent") or self.workspace.main.get("agent") or "Agent"
+    def lock_keys(self):
+        return simulator_lock.keys_for_workspace(self.workspace)
 
     @property
     def repositories(self):
         """The project repositories plus the engine itself: the side chat may change neither."""
-        found = list(self.workspace.repositories)
-        if (paths.ROOT/".git").exists() and paths.ROOT not in found:
-            found.append(paths.ROOT)
+        found = []
+        for candidate in list(self.workspace.repositories) + [paths.ROOT]:
+            resolved = sandbox.git_root(candidate, read_only=True) or candidate.resolve()
+            if resolved.is_dir() and resolved not in found:
+                found.append(resolved)
         return found
 
     def outbox(self):
@@ -104,37 +112,98 @@ class SideChat:
     # Transcript
 
     def records(self):
-        if not self.transcript.is_file():
-            return []
-        return [json.loads(line) for line in self.transcript.read_text(encoding="utf-8").splitlines() if line]
+        try:
+            with chat_storage.directory(self.directory) as parent:
+                lines = chat_storage.read_text(parent, self.transcript.name).splitlines()
+        except FileNotFoundError:
+            lines = []
+        records = []
+        for line in lines:
+            try:
+                record = json.loads(line)
+                if isinstance(record, dict) and "id" in record:
+                    records.append(record)
+            except ValueError:
+                continue  # A failed append can leave an incomplete line.
+        failures = {r["id"]: r for r in self.failures}
+        recorded = {r["id"] for r in records}
+        return [failures.get(r["id"], r) for r in records] + [r for k, r in failures.items() if k not in recorded]
 
     def append(self, record):
-        self.directory.mkdir(parents=True, exist_ok=True)
-        with self.transcript.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+        with chat_storage.directory(self.directory) as parent, chat_storage.regular_file(parent, self.transcript.name, "ab+") as stream:
+            separator = b""
+            if stream.tell():
+                stream.seek(-1, os.SEEK_END)
+                if stream.read(1) != b"\n":
+                    separator = b"\n"
+            stream.write(separator + (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    def write_turn(self, name, text):
+        chat_storage.write_text(self.turn["fd"], name, text)
+
+    def read_turn(self, name):
+        try:
+            return chat_storage.read_text(self.turn["fd"], name)
+        except FileNotFoundError:
+            return ""
 
     def state(self):
-        self.refresh()
-        records = self.records()
-        outbox = self.outbox()
-        sent = {item.get("chatMessage"): item["state"] for item in outbox}
-        messages = [dict(r, sent=sent.get(r["id"]), evidence=self.evidence_for(r)) for r in records]
-        turn = self.turn
-        if turn:
-            messages.append(dict(id=turn["id"], role="assistant", state="running", time=turn["time"],
-                                 text=read(turn["dir"]/"answer.txt"), activity=last_line(turn["dir"]/"activity.txt")))
-        owner = simulator_lock.owner()
-        holder = "chat" if owner and turn and owner == turn.get("pid") else "run" if owner else ""
-        main = dict(agent=self.workspace.main.get("agent", ""), session=self.session or "",
-                    seen=handoff.last_seen(self.session) if self.session else None)
-        return dict(configured=True, agent=self.agent, busy=bool(turn), messages=messages, main=main,
-                    outbox=[{k: i.get(k) for k in ("id", "kind", "title", "state", "source", "time", "chatMessage", "history")}
-                            for i in outbox],
-                    simulators=holder)
+        with self.guard:
+            self.refresh()
+            turn = self.turn
+            mode, agent, safe, _, ask_error = (turn["settings"] if turn else
+                                               agents.chat_settings(self.workspace.chat, self.workspace.main))
+            try:
+                records = self.records()
+            except (OSError, ValueError):
+                records = list(self.failures)
+            try:
+                outbox = self.outbox()
+                outbox_error = None
+            except (OSError, ValueError) as error:
+                outbox, outbox_error = [], f"Could not read the outbox: {error}"
+            sent = {item.get("chatMessage"): item["state"] for item in outbox}
+            messages = [self.message(r, sent.get(r["id"])) for r in records]
+            if turn:
+                activity = last_line(self.read_turn("activity.txt")) if mode == "operate" else ""
+                text = self.read_turn("answer.txt") if mode == "operate" else ""
+                messages.append(dict(id=turn["id"], role="assistant", state="running", time=turn["time"],
+                                     agent=agent, text=text, activity=activity))
+            # Listing existing locks must not create a lock directory in Ask.
+            owner = (simulator_lock.owner(self.lock_keys) or simulator_lock.owner()) if mode == "operate" else None
+            holder = "chat" if owner and self.owns_lock(owner) else "run" if owner else ""
+            main = dict(agent=self.workspace.main.get("agent", ""), session=self.session or "",
+                        seen=handoff.last_seen(self.session) if self.session else None)
+            operate = bool(self.workspace.chat.get("command"))
+            configured = operate or bool(safe) or "mode" in self.workspace.chat or "readOnlyCommand" in self.workspace.chat
+            return dict(configured=configured, mode=mode, askAvailable=bool(safe), askError=ask_error,
+                        operateAvailable=operate, stopping=self.stopping, agent=agent, busy=bool(turn),
+                        messages=messages, main=main, simulators=holder, outboxError=outbox_error,
+                        outbox=[{k: i.get(k) for k in ("id", "kind", "title", "state", "source", "time", "chatMessage", "history")}
+                                for i in outbox])
+
+    def message(self, record, sent):
+        try:
+            evidence = self.evidence_for(record)
+        except (OSError, ValueError):
+            evidence = {}
+        message = dict(record, sent=sent, evidence=evidence)
+        if record["role"] == "assistant" and IDENTIFIER.fullmatch(record["id"]):
+            try:
+                with chat_storage.directory(self.directory/"turns"/record["id"]) as parent:
+                    message["context"] = json.loads(chat_storage.read_text(parent, "context.json"))
+            except (OSError, ValueError):
+                pass  # Legacy turns have no manifest.
+            if record.get("state") == "done":
+                try:
+                    message["proposals"] = Proposals(self.workspace).get(record["id"])
+                except (OSError, ValueError):
+                    message["proposalNote"] = "The stored proposals could not be read."
+        return message
 
     def owns_lock(self, pid):
         turn = self.turn
-        return bool(turn and pid == turn.get("pid"))
+        return bool(turn and turn["settings"][0] == "operate" and pid in turn["processes"])
 
     # Actions from the page
 
@@ -144,112 +213,274 @@ class SideChat:
         with self.guard:
             if self.turn:
                 raise RuntimeError("The side chat is still answering.")
+            workspace = self.refresh()
+            settings = agents.chat_settings(workspace.chat, workspace.main)
+            mode, agent, safe, _, ask_error = settings
+            if mode == "ask" and not safe:
+                raise ValueError(ask_error)
+            command = safe if mode == "ask" else workspace.chat.get("command")
+            if not command:
+                raise ValueError("Set chat.command in companion.json to use Operate.")
             question = dict(id=uuid.uuid4().hex[:10], role="user", text=text.strip(), time=now())
-            self.append(question)
             answer = uuid.uuid4().hex[:10]
             directory = self.directory/"turns"/answer
-            directory.mkdir(parents=True)
-            self.turn = dict(id=answer, dir=directory, time=now(), pid=None)
+            if overlaps_protected(workspace, self.directory):
+                raise ValueError("Chat storage overlaps a protected path; keep .chat inside a separate workspace.")
+            with chat_storage.directory(self.directory, create=True) as parent:
+                try:
+                    with chat_storage.regular_file(parent, self.transcript.name, "rb"):
+                        pass
+                except FileNotFoundError:
+                    pass
+            with chat_storage.directory(directory.parent, create=True) as parent:
+                fd = chat_storage.new_turn(parent, answer)
+            try:
+                manifest = dict(mode=mode, agent=agent, briefPath=None, briefMtime=None, changedFiles=[],
+                                references=[], pageGuideHash=None, outboxCount=None, sections=[])
+                self.append(question)
+                chat_storage.write_text(fd, "context.json", manifest_text(manifest))
+            except BaseException:
+                os.close(fd)
+                raise
+            self.turn = dict(id=answer, fd=fd, time=now(), processes={}, settings=settings,
+                             command=tuple(command), manifest=manifest, escalation=None, groups_closed=False)
             self.stopping = False
-        threading.Thread(target=self.answer, args=(question, directory), daemon=True).start()
+        worker = threading.Thread(target=self.answer, args=(question, directory), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError as error:
+            self.finish(question, directory, "failed", f"The side chat could not start: {error}", {}, None)
         return answer
 
     def stop(self):
         with self.guard:
-            if not self.process:
+            if not self.turn:
                 raise RuntimeError("The side chat is not answering.")
+            if self.stopping:
+                return
+            turn = self.turn
             self.stopping = True
-            os.killpg(self.process.pid, signal.SIGTERM)
+            if turn["processes"] and not turn["groups_closed"]:
+                signal_groups(turn["processes"], signal.SIGTERM)
+                timer = threading.Timer(STOP_GRACE, signal_groups, args=(tuple(turn["processes"]), signal.SIGKILL))
+                timer.daemon = True
+                turn["escalation"] = timer
+                timer.start()
+
+    def stop_process_groups(self):
+        with self.guard:
+            self.turn["groups_closed"] = True
+            timer = self.turn["escalation"]
+            if timer is None:
+                # Do not leave a same-group tool behind after a normal or failed answer either.
+                signal_groups(self.turn["processes"], signal.SIGKILL)
+                return
+        timer.join()
+
+    def set_mode(self, mode, confirmed):
+        if mode not in agents.CHAT_MODES or confirmed is not True:
+            raise ValueError("Select and confirm Ask or Operate mode.")
+        with self.guard:
+            if self.turn:
+                raise RuntimeError("Stop the current answer or wait for it to finish before switching modes.")
+            workspace = Workspace(self.root)
+            workspace.config["chat"] = dict(workspace.chat, mode=mode, operateConfirmed=(mode == "operate"))
+            workspace.save()
+            self.workspace = workspace
+            self.loaded = workspace.config_path.stat().st_mtime_ns
+            return mode
+
+    def proposal_action(self, turn, change, apply, confirmed=False):
+        with self.guard:
+            if apply and self.turn:
+                raise RuntimeError("Wait for the answer to finish before applying a proposal.")
+            if not any(r["id"] == turn and r["role"] == "assistant" and r["state"] == "done" for r in self.records()):
+                raise ValueError("Choose a proposal from a finished answer.")
+            return Proposals(Workspace(self.root)).act(turn, change, apply, confirmed)
 
     def send(self, message):
-        record = next((r for r in self.records() if r["id"] == message and r["role"] == "assistant"), None)
-        if not record or not record["text"].strip():
-            raise ValueError("Choose a finished answer to send.")
-        session = self.refresh().main.get("session")
-        if not session:
-            raise ValueError("This workspace is not bound to a main session. Run `companion bind` there first.")
-        if any(item.get("chatMessage") == message for item in handoff.items(session)):
-            raise ValueError("This answer is already in the outbox.")
-        first = record["text"].strip().splitlines()[0]
-        return handoff.add(session, "chat-answer", first[:80], record["text"], source="user", chat_message=message,
-                           companion=self.companion)
+        with self.guard:
+            record = next((r for r in self.records() if r["id"] == message and r["role"] == "assistant"), None)
+            if not record or not record["text"].strip():
+                raise ValueError("Choose a finished answer to send.")
+            session = self.refresh().main.get("session")
+            if not session:
+                raise ValueError("This workspace is not bound to a main session. Run `companion bind` there first.")
+            if any(item.get("chatMessage") == message for item in handoff.items(session)):
+                raise ValueError("This answer is already in the outbox.")
+            first = record["text"].strip().splitlines()[0]
+            return handoff.add(session, "chat-answer", first[:80], record["text"], source="user", chat_message=message,
+                               companion=self.companion)
 
     # One turn
 
     def answer(self, question, directory):
-        self.refresh()
-        before = self.companion_files()
-        repositories = {repository: repository_state(repository) for repository in self.repositories}
-        state, text = "failed", ""
+        mode, agent, *_ = self.turn["settings"]
+        manifest = self.turn["manifest"]
+        repositories, before, changed_repositories = {}, None, {}
+        state, text, proposal, evidence = "failed", "", None, {}
+        errors = []
+
+        def attempt(stage, action):
+            try:
+                return action()
+            except Exception as error:
+                errors.append(f"{stage}: {error}")
+                return None
+
         try:
+            self.refresh()
+            manifest.update(briefPath=str(self.brief), briefMtime=stamp(self.brief))
+            self.write_turn("context.json", manifest_text(manifest))
+            if self.stopping:
+                raise TurnStopped()
+            if mode == "operate":
+                before = self.companion_files()
+                for repository in self.repositories:
+                    repositories[repository] = snapshot_repository(repository)
             self.summarize_if_needed(directory, question["id"])
             context = directory/"context.md"
-            context.write_text(self.context(question), encoding="utf-8")
+            self.write_turn(context.name, self.context(question, manifest))
+            self.write_turn("context.json", manifest_text(manifest))
             code = self.run(PROMPT.format(context=context), directory, directory/"answer.txt")
-            text = read(directory/"answer.txt").strip()
+            text = self.read_turn("answer.txt").strip()
             state = "stopped" if self.stopping else "done" if code == 0 else "failed"
+            if state == "done" and not text:
+                state, text = "failed", "The agent CLI exited successfully but returned an empty answer. Check the configured command."
+            if mode == "ask":
+                text, blocks = split_proposals(text)
+                if blocks and state == "done":
+                    try:
+                        proposal = Proposals(self.workspace).parse(blocks)
+                    except (ValueError, OSError) as error:
+                        text = (text + f"\n\nProposal ignored: {error}").strip()
             if state == "failed" and not text:
-                text = "The agent CLI exited with status %d.\n%s" % (code, tail(directory/"activity.txt", 12))
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            text = f"The side chat could not run: {error}"
+                text = f"The agent CLI exited with status {code}."
+                if mode == "operate":
+                    text += "\n" + "\n".join(self.read_turn("activity.txt").splitlines()[-12:])
+        except TurnStopped:
+            state = "stopped"
+        except Exception as error:
+            errors.append(f"The side chat could not run: {error}")
         finally:
-            changed_repositories = self.report_repository_changes(repositories, question, directory)
-            record = dict(id=directory.name, role="assistant", text=text, state=state, time=now(), replyTo=question["id"],
-                          **({"repositoryChanges": changed_repositories} if changed_repositories else {}))
-            record["evidence"] = self.find_evidence(text, question["text"])
-            self.append(record)
-            pid = self.turn.get("pid") if self.turn else None
-            if pid and simulator_lock.owner() is None and read(simulator_lock.path()).strip() == str(pid):
-                simulator_lock.path().unlink(missing_ok=True)
-            with self.guard:
-                self.turn, self.process = None, None
-        changed = sorted(set(before.items()) ^ set(self.companion_files().items()))
-        if changed and self.session:
-            files = sorted({path for path, _ in changed})
+            try:
+                processes = self.turn["processes"]
+                if processes:
+                    attempt("Could not stop agent process groups", self.stop_process_groups)
+                if mode == "operate" and processes:
+                    changed_repositories = attempt("Could not report repository changes",
+                                                   lambda: self.report_repository_changes(repositories, directory)) or {}
+                    attempt("Could not report companion changes", lambda: self.report_companion_changes(before, question, directory))
+                    # Do this before reaping the leaders: shlock still sees those PIDs as live.
+                    files = attempt("Could not list target lock files", lambda: list(paths.LOCKS.glob("*.lock"))) or []
+                    for lock_file in files:
+                        attempt("Could not release target lock file", lambda: simulator_lock.release_owned(lock_file, processes))
+                for process in processes.values():
+                    attempt("Could not reap the agent process", lambda: process.wait(timeout=STOP_GRACE))
+                evidence = attempt("Could not identify evidence", lambda: self.find_evidence(text, question["text"])) or {}
+            except Exception as error:
+                errors.append(f"The side chat could not finish cleanup: {error}")
+            finally:
+                fields = dict(evidence=evidence, agent=agent, **({"repositoryChanges": changed_repositories} if changed_repositories else {}))
+                self.finish(question, directory, "failed" if errors else state, "\n\n".join([*errors, text]).strip(), fields, proposal)
+
+    def finish(self, question, directory, state, text, fields, proposal):
+        with self.guard:
+            try:
+                if self.stopping and state == "done":
+                    state = "stopped"
+                store = Proposals(self.workspace)
+                if state == "done" and proposal:
+                    try:
+                        store.save(directory.name, proposal)
+                    except Exception as error:
+                        state, text = "failed", (text + f"\n\nCould not save proposals: {error}").strip()
+                record = dict(id=directory.name, role="assistant", text=text, state=state, time=now(), replyTo=question["id"], **fields)
+                try:
+                    self.append(record)
+                except Exception as error:
+                    state = "failed"
+                    self.failures.append(dict(record, state=state, text=(f"Could not save the answer: {error}\n\n" + text[:4000]).strip()))
+                if proposal and state != "done":
+                    try:
+                        store.discard(directory.name)
+                    except (OSError, ValueError):
+                        pass  # The server only exposes proposals for completed answers.
+            finally:
+                fd = self.turn["fd"]
+                self.turn, self.process, self.stopping = None, None, False
+                os.close(fd)
+
+    def report_companion_changes(self, before, question, directory):
+        files = sorted({path for path, _ in set(before.items()) ^ set(self.companion_files().items())})
+        if files and self.session:
             handoff.add(self.session, "companion-change", f"Side chat changed {len(files)} companion file(s)",
                         "Changed during the answer to: " + question["text"][:300] + "\n\nFiles:\n" + "\n".join(files),
                         evidence=files, source="auto", chat_message=directory.name, companion=self.companion)
 
-    def report_repository_changes(self, before, question, directory):
-        """Files in the repositories that changed during the turn, also sent to the main session."""
+    def report_repository_changes(self, before, directory):
+        """Report concurrent host changes without reverting or copying their contents into chat evidence."""
         changes = {}
         for repository, earlier in before.items():
-            later = repository_state(repository)
-            files = sorted({path for path in earlier["files"].keys() | later["files"].keys()
-                            if earlier["files"].get(path) != later["files"].get(path)})
-            moved = earlier["head"] != later["head"]
-            if not files and not moved:
+            files, metadata_changed = sandbox.repository_changes(earlier, snapshot_repository(repository))
+            if not files and not metadata_changed:
                 continue
             changes[str(repository)] = files
-            diff = directory/f"repository-diff-{repository.name}.txt"
-            diff.write_text(git(repository, "diff", "HEAD", "--", *files) if files else "", encoding="utf-8")
-            body = (f"Repository {repository} changed while the side chat answered: " + question["text"][:300] + "\n\n"
-                    + (f"HEAD moved from {earlier['head']} to {later['head']}.\n" if moved else "")
-                    + ("Files:\n" + "\n".join(files) + "\n" if files else "")
-                    + f"\nThe side chat must not write to the repository. Decide whether to keep or revert these changes. Diff: {diff}")
+            body = (f"Repository {repository} changed while the side chat answered. No changes were reverted.\n"
+                    + ("Git HEAD or the index changed.\n" if metadata_changed else "")
+                    + ("Files:\n" + "\n".join(files) if files else ""))
             if self.session:
-                handoff.add(self.session, "repository-changed", "Side chat changed the repository",
-                            body, evidence=[str(diff)], source="auto", chat_message=directory.name, companion=self.companion)
+                handoff.add(self.session, "repository-changed", "Repository changed during side chat",
+                            body, source="auto", chat_message=directory.name, companion=self.companion)
         return changes
 
     def run(self, prompt, directory, output):
-        template = [str(part) for part in self.workspace.chat["command"]]
-        command = [prompt if part == "{prompt}" else part for part in template]
-        if "{prompt}" not in template:
-            command.append(prompt)
-        environment = dict(os.environ, COMPANION_WORKSPACE=str(self.companion), COMPANION_ENGINE=str(paths.ENGINE),
-                           CHAT_TURN_DIR=str(directory))
-        if self.session:
-            environment["COMPANION_MAIN_SESSION"] = self.session
-        # `exec` keeps the shell's PID, so CHAT_TURN_PID is the agent process that simulators.sh locks with.
-        wrapper = ["/bin/bash", "-c", 'export CHAT_TURN_PID=$$; exec "$@"', "side-chat", *command]
-        with output.open("wb") as stdout, (directory/"activity.txt").open("ab") as stderr:
+        template = self.turn["command"]
+        mode, _, _, neutral_cwd, _ = self.turn["settings"]
+        with ExitStack() as files:
+            # An adapter opening {output} must not be able to write through a swapped workspace ancestor.
+            stage = (files.enter_context(tempfile.TemporaryDirectory(prefix="companion-chat-output-", dir=Path("/tmp").resolve()))
+                     if "{output}" in template else None)
+            target = Path(stage)/output.name if stage else output
+            command = [prompt if part == "{prompt}" else str(target) if part == "{output}" else str(part) for part in template]
+            if "{prompt}" not in template:
+                command.append(prompt)
+            environment = dict(paths.child_environment(), COMPANION_CHAT_MODE=mode, COMPANION_WORKSPACE=str(self.companion),
+                               COMPANION_ENGINE=str(paths.ENGINE), CHAT_TURN_DIR=str(directory))
+            if mode == "operate":
+                if self.session:
+                    environment["COMPANION_MAIN_SESSION"] = self.session
+                # `exec` keeps the shell PID, so CHAT_TURN_PID is the agent PID that simulators.sh locks with.
+                command = ["/bin/bash", "-c", 'export CHAT_TURN_PID=$$; exec "$@"', "side-chat", *command]
+                command = sandbox.protect_repository_writes(command, self.repositories)
+            else:
+                for name in ("CHAT_TURN_PID", "COMPANION_MAIN_SESSION"):
+                    environment.pop(name, None)
+            fd = self.turn["fd"]
+            activity = files.enter_context(chat_storage.regular_file(fd, "activity.txt", "ab+"))
+            stdout = activity if stage else files.enter_context(chat_storage.regular_file(fd, output.name, "wb"))
             with self.guard:
-                self.process = subprocess.Popen(wrapper, cwd=self.companion, env=environment, stdin=subprocess.DEVNULL,
-                                                stdout=stdout, stderr=stderr, start_new_session=True)
-                if self.turn:
-                    self.turn["pid"] = self.process.pid
-            return self.process.wait()
+                if self.stopping:
+                    raise TurnStopped()
+                with chat_storage.directory(directory) as current:
+                    if not os.path.samestat(os.fstat(fd), os.fstat(current)):
+                        raise ValueError("Chat turn storage moved before launch.")
+                process = self.process = subprocess.Popen(command, cwd="/" if mode == "ask" and neutral_cwd else self.companion,
+                                                          env=environment, stdin=subprocess.DEVNULL, stdout=stdout,
+                                                          stderr=activity, start_new_session=True)
+                self.turn["processes"][process.pid] = process
+            # Retain the exited leader's PID until cleanup; Stop still owns its group and shlock cannot reclaim its locks.
+            status = os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+            with self.guard:
+                self.process = None
+            if stage:
+                with chat_storage.directory(Path(stage)) as parent:
+                    try:
+                        text = chat_storage.read_text(parent, output.name)
+                    except FileNotFoundError:
+                        text = ""
+                self.write_turn(output.name, text)
+            return status.si_status if status.si_code == os.CLD_EXITED else -status.si_status
 
     def summarize_if_needed(self, directory, question):
         summary, recent = self.history(question)
@@ -257,13 +488,18 @@ class SideChat:
             return
         older = recent[:-KEEP_RECENT]
         source = directory/"summary-input.md"
-        source.write_text("Summarize this conversation so another agent can continue it. Keep decisions, findings with "
+        self.write_turn(source.name, "Summarize this conversation so another agent can continue it. Keep decisions, findings with "
                           "their evidence paths, open questions and anything sent to the main session. Write only the summary.\n\n"
                           + (f"## Earlier summary\n{summary['text']}\n\n" if summary else "")
-                          + "\n\n".join(f"### {m['role']} · {m['time']}\n{m['text']}" for m in older), encoding="utf-8")
+                          + "\n\n".join(f"### {m['role']} · {m['time']}\n{m['text']}" for m in older))
         result = directory/"summary.txt"
-        if self.run(f"Read {source} and follow the instruction at its top.", directory, result) == 0 and read(result).strip():
-            self.append(dict(id=uuid.uuid4().hex[:10], role="summary", text=read(result).strip(), through=older[-1]["id"], time=now()))
+        if self.run(f"Read {source} and follow the instruction at its top.", directory, result) == 0:
+            text = self.read_turn(result.name).strip()
+            if self.turn["settings"][0] == "ask":
+                text, _ = split_proposals(text)
+            with self.guard:
+                if text and not self.stopping:
+                    self.append(dict(id=uuid.uuid4().hex[:10], role="summary", text=text, through=older[-1]["id"], time=now()))
 
     def history(self, question):
         """The latest summary and the messages after it, without the question being answered."""
@@ -274,36 +510,55 @@ class SideChat:
 
     # Context
 
-    def context(self, question):
+    def context(self, question, manifest):
         latest = question["text"]
         summary, recent = self.history(question["id"])
-        pack = self.workspace.pack
-        sections = [
-            "# Side chat context",
-            INSTRUCTIONS.format(companion=self.companion, pack=pack or "none", engine=paths.ENGINE, cli=paths.CLI,
-                                repositories=", ".join(map(str, self.workspace.repositories)) or "none configured",
-                                brief=self.brief, chat=self.directory, agent=self.workspace.main.get("agent") or "the main agent",
-                                session=self.session or "not bound"),
-            f"## Main session brief\nFrom {self.brief}" + (f", updated {stamp(self.brief)}" if self.brief.is_file() else "") + "\n\n"
-            + (read(self.brief).strip() or "The main session has not written a brief yet."),
-            self.changes_since_brief(),
-            self.outbox_decisions(),
-            self.layout(),
-            self.recent_runs(),
-            self.references(latest),
-            "## Conversation so far",
-            (f"### Summary of earlier messages\n{summary['text']}" if summary else ""),
-            "\n\n".join(f"### {m['role']} · {m['time']}\n{m['text']}" for m in recent) or "This is the first message.",
-            f"## Latest user message\n{latest}",
-        ]
-        return "\n\n".join(s for s in sections if s)
+        ask = manifest["mode"] == "ask"
+        sections = ["# Side chat context"]
 
-    def changes_since_brief(self):
+        def include(name, content):
+            if content:
+                sections.append(content)
+                manifest["sections"].append(name)
+
+        include("Instructions", (ASK_INSTRUCTIONS if ask else OPERATE_INSTRUCTIONS).format(
+            companion=self.companion, pack=" and ".join(map(str, self.workspace.pack_layers)) or "none",
+            engine=paths.ENGINE, cli=paths.CLI, repositories=", ".join(map(str, self.workspace.repositories)) or "none configured",
+            brief=self.brief, chat=self.directory, agent=self.workspace.main.get("agent") or "the main agent",
+            session=self.session or "not bound"))
+        if ask:
+            guide = PAGE_GUIDE.read_bytes()
+            manifest["pageGuideHash"] = hashlib.sha256(guide).hexdigest()
+            include("Page guide", "## Page guide\n" + guide.decode("utf-8"))
+        brief = self.brief
+        try:
+            with brief.open(encoding="utf-8", errors="replace") as stream:
+                modified = os.fstat(stream.fileno()).st_mtime
+                brief_text = stream.read().strip()
+        except FileNotFoundError:
+            modified, brief_text = None, ""
+        manifest.update(briefPath=str(brief), briefMtime=modified_iso(modified))
+        include("Main session brief", f"## Main session brief\nFrom {brief}"
+                + (f", updated {manifest['briefMtime']}" if modified is not None else "") + "\n\n"
+                + (brief_text or "The main session has not written a brief yet."))
+        include("Changed since the brief", self.changes_since_brief(modified or 0, manifest))
+        items = self.outbox()
+        manifest["outboxCount"] = len(items)
+        include("Outbox", self.outbox_decisions(items))
+        include("Workspace", self.layout())
+        include("Recent runs", self.recent_runs())
+        include("Referenced evidence", self.references(latest, manifest))
+        include("Conversation so far", "## Conversation so far")
+        if summary:
+            include("Summary of earlier messages", f"### Summary of earlier messages\n{summary['text']}")
+        sections.append("\n\n".join(f"### {m['role']} · {m['time']}\n{m['text']}" for m in recent) or "This is the first message.")
+        include("Latest user message", f"## Latest user message\n{latest}")
+        return "\n\n".join(sections)
+
+    def changes_since_brief(self, since, manifest):
         """Files and engine commits newer than the brief, so a stale brief cannot pass for current."""
-        since = self.brief.stat().st_mtime if self.brief.is_file() else 0
-        files = []
-        roots = [self.companion] + ([self.workspace.pack] if self.workspace.pack and self.workspace.pack.is_dir() else [])
-        for root in roots:
+        files = set()
+        for root in dict.fromkeys([self.companion, *self.workspace.pack_layers]):
             for path in root.rglob("*"):
                 relative = path.relative_to(root)
                 if (root == self.companion and relative.parts[0] in UNREPORTED) or "__pycache__" in relative.parts \
@@ -311,33 +566,32 @@ class SideChat:
                     continue
                 modified = path.stat().st_mtime
                 if modified > since:
-                    files.append((modified, path))
-        files.sort(reverse=True)
+                    files.add((modified, path))
+        newest = sorted(files, reverse=True)[:CHANGED_LIMIT]
+        manifest["changedFiles"] = [str(path) for _, path in newest]
         lines = []
-        if files:
+        if newest:
             lines.append("Workspace and pack files changed after the brief (newest first):")
-            lines += [f"- {path} · {datetime.fromtimestamp(modified).astimezone().isoformat(timespec='minutes')}"
-                      for modified, path in files[:CHANGED_LIMIT]]
+            lines += [f"- {path} · {modified_iso(modified)}" for modified, path in newest]
             if len(files) > CHANGED_LIMIT:
                 lines.append(f"- and {len(files) - CHANGED_LIMIT} more")
         if (paths.ROOT/".git").exists():
-            after = datetime.fromtimestamp(since).astimezone().isoformat() if since else "1970-01-01"
+            after = modified_iso(since) if since else "1970-01-01"
             try:
-                commits = git(paths.ROOT, "log", f"--since={after}", "--format=%h %ad %s", "--date=format:%m-%d %H:%M").strip()
-                uncommitted = git(paths.ROOT, "status", "--porcelain").strip()
+                commits = git(paths.ROOT, "--no-pager", "log", "--no-notes", "--no-show-signature", "--no-patch",
+                              f"--since={after}", "--format=%h %ad %s", "--date=format:%m-%d %H:%M",
+                              env=sandbox.read_only_git_env()).strip()
             except (OSError, subprocess.CalledProcessError):
-                commits = uncommitted = ""
+                commits = ""
             if commits:
                 lines.append(f"Engine commits after the brief ({paths.ROOT}):\n" + "\n".join("- " + c for c in commits.splitlines()[:CHANGED_LIMIT]))
-            if uncommitted:
-                lines.append("Uncommitted engine changes:\n" + "\n".join("- " + c for c in uncommitted.splitlines()[:CHANGED_LIMIT]))
         if not lines:
             return ""
         return ("## Changed since the brief\nWhere the brief and these files disagree, the files are current. "
                 "Read the ones that matter for the question.\n" + "\n".join(lines))
 
-    def outbox_decisions(self):
-        items = self.outbox()
+    @staticmethod
+    def outbox_decisions(items):
         if not items:
             return ""
         lines = ["## Outbox to the main session (oldest first)",
@@ -371,24 +625,16 @@ class SideChat:
         if "evidence" in record:
             return record["evidence"]
         if record["id"] not in self.evidence_cache:
-            # Answers recorded before evidence links existed; the question is the record it replies to.
             question = next((r["text"] for r in self.records() if r["id"] == record.get("replyTo")), "")
             self.evidence_cache[record["id"]] = self.find_evidence(record["text"], question, record.get("time"))
         return self.evidence_cache[record["id"]]
 
     def find_evidence(self, answer, question="", time=None):
-        """Evidence files named in code spans of an answer, mapped to their page addresses.
-
-        A path inside runs/ maps to that run. A bare file name is looked up first in the runs the question or
-        answer names (a [run · case · step] reference or a run folder's name), then in the runs that had started
-        by the time of the answer, newest first. Names every run has, such as runner.log, link only to a named run.
-        """
-        root = self.workspace.runs
-        if not root.is_dir():
-            return {}
-        folders = sorted((p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=run_started, reverse=True)
+        """Evidence files named in code spans of an answer, mapped to their page addresses."""
+        folders = self.run_folders()
+        by_name = {p.name: p for p in folders}
         text = question + "\n" + answer
-        named = [name for name, _, _ in REFERENCE.findall(text)] + [p.name for p in folders if p.name in text]
+        named = [name for name, _, _ in REFERENCE.findall(text) if name in by_name] + [p.name for p in folders if p.name in text]
         moment = datetime.fromisoformat(time).timestamp() if time else None
         earlier = [p.name for p in folders if moment is None or run_started(p) <= moment][:EVIDENCE_RUNS]
         found = {}
@@ -399,23 +645,28 @@ class SideChat:
             parts = Path(name).parts
             if "runs" in parts:
                 index = parts.index("runs")
-                if len(parts) == index + 3 and (root/parts[index + 1]/parts[index + 2]).is_file():
+                if len(parts) == index + 3 and parts[index + 1] in by_name and is_evidence(by_name[parts[index + 1]]/parts[index + 2]):
                     found[token] = f"/evidence/{parts[index + 1]}/{parts[index + 2]}"
                 continue
             if "/" in name:
                 continue
             candidates = named if name in RUN_FILES else list(dict.fromkeys(named + earlier))
-            run = next((r for r in candidates if (root/r/name).is_file()), None)
+            run = next((r for r in candidates if is_evidence(by_name[r]/name)), None)
             if run:
                 found[token] = f"/evidence/{run}/{name}"
         return found
 
-    def recent_runs(self, limit=8):
+    def run_folders(self):
         root = self.workspace.runs
-        if not root.is_dir():
+        if not root.is_dir() or root.is_symlink():
+            return []
+        return sorted((p for p in root.iterdir() if not p.name.startswith(".") and p.is_dir() and not p.is_symlink()),
+                      key=run_started, reverse=True)
+
+    def recent_runs(self, limit=8):
+        runs = self.run_folders()[:limit]
+        if not runs:
             return ""
-        runs = sorted((p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")),
-                      key=run_started, reverse=True)[:limit]
         lines = ["## Recent runs (newest first)"]
         for run in runs:
             results = [e for e in events(run) if e.get("kind") == "result"]
@@ -423,19 +674,25 @@ class SideChat:
                                                         for e in results) or "no verdict recorded"))
         return "\n".join(lines)
 
-    def references(self, latest):
+    def references(self, latest, manifest):
         parts = []
-        catalog = self.workspace.catalog
-        plan = json.loads(catalog.read_text()) if catalog.is_file() else {}
+        folders = {p.name: p for p in self.run_folders()}
         for run_name, case, step in dict.fromkeys(REFERENCE.findall(latest)):
-            run = self.workspace.runs/run_name
+            run = folders.get(run_name)
+            if not run:
+                continue
+            snapshot = run/"catalog.snapshot.json"
+            definition_source = "Historical catalog snapshot" if is_evidence(snapshot) else "Current catalog (not historical)"
+            catalog = snapshot if is_evidence(snapshot) else self.workspace.catalog
+            plan = redact_catalog_input(json.loads(catalog.read_text())) if catalog.is_file() else {}
             definition = plan.get("cases", {}).get(case, {})
             steps = [s for s in definition.get("steps", []) if not step or s.get("id") == step]
             rows = [e for e in events(run) if e.get("case") == case and (not step or e.get("step") in (step, ""))]
-            files = sorted(p.name for p in run.glob(f"{case}*")) if run.is_dir() else []
+            files = sorted(p.name for p in run.iterdir() if p.name.startswith(case) and is_evidence(p))
+            manifest["references"].append(dict(run=run_name, case=case, step=step or None))
             parts.append(f"### Reference: run {run_name} · case {case}" + (f" · step {step}" if step else "") + "\n"
                          + f"Run folder: {run}\n"
-                         + "Step definition:\n```json\n" + json.dumps(steps or definition, ensure_ascii=False, indent=1)[:6000] + "\n```\n"
+                         + f"{definition_source}:\n```json\n" + json.dumps(steps or definition, ensure_ascii=False, indent=1)[:6000] + "\n```\n"
                          + "Recorded events:\n```\n" + "\n".join(json.dumps(e, ensure_ascii=False)[:400] for e in rows[-80:]) + "\n```\n"
                          + "Evidence files: " + (", ".join(files) or "none"))
         return "## Referenced evidence\n" + "\n\n".join(parts) if parts else ""
@@ -455,27 +712,48 @@ class SideChat:
         return found
 
 
-INSTRUCTIONS = """## Instructions
-You answer questions about this workspace: its test cases, runs, steps and evidence, and the project code behind them. The user may ask why a step did not pass, what the evidence shows, or ask you to look at the simulators.
+ASK_INSTRUCTIONS = """## Instructions · Ask (read-only)
+You answer questions about the companion page (use the Page guide), test cases, runs, steps, and their evidence.
+Read the brief, current catalog and relevant evidence or project code ({repositories}). Distinguish recorded evidence
+from the current catalog and from assumptions. Put evidence file names in backticks for page links. Answer in the
+language of the latest message, in concise Markdown. The main session owns the brief and work in the repositories.
+
+If a companion script or catalog should change, explain why and offer a proposal for the person to review in the page.
+Put all proposed changes in exactly one fenced block, with each `content` string containing the complete new file
+(no diff or partial hunk). Use canonical workspace-relative paths: only `pack/…` (feature pack) and `catalog.json`
+(catalog changes require additional confirmation). Do not propose app-pack, engine, repository, brief or chat changes.
+The proposal does not change a file until the person applies it in the page.
+
+```companion-proposals
+{{"summary":"What this changes","changes":[{{"path":"pack/probe.py","reason":"Why it is needed","content":"# complete file content\\n"}}]}}
+```"""
+
+OPERATE_INSTRUCTIONS = """## Instructions
+You answer questions about this workspace: its test cases, runs, steps and evidence, and the project code behind them. The user may ask why a step did not pass, what the evidence shows, or ask you to look at the target apps.
 
 - Base every claim on evidence you read: run events, logs, screenshots, accessibility trees, the catalog, scripts or project code. Name the files in backticks; the page turns evidence file names into links. Say plainly when something is an assumption.
-- When asked why a step did not pass, say whether the cause is the app's code, the pack's or engine's scripts or driver, the case definition, or the simulator environment, and why.
+- When asked why a step did not pass, say whether the cause is the app's code, the pack's or engine's scripts or driver, the case definition, or the runtime environment, and why.
 - Always reply in the language the latest user message is written in, even though this context is in English. Keep answers short. Markdown is rendered.
 
 ### What you may change
 - Read anything, including the project repositories: {repositories}.
-- Never write to the project repositories or to the engine ({engine}): no edits, new files, commits, checkouts or stashes. Send such changes to the main session through the outbox instead. Every turn compares them before and after, and a change is reported to the main session as a warning.
+- Never write to the project repositories or to the engine ({engine}): no edits, new files, commits, checkouts, worktrees or stashes. Send such changes to the main session through the outbox instead. Local agent processes are denied writes to protected repositories. Changes detected during the turn are reported without reverting them.
 - Edit the workspace ({companion}), such as catalog.json, and the pack ({pack}). Leave runs/ as recorded evidence, and do not edit {brief} or {chat}. The main session is told which files you changed.
 
-### Simulators
-- Run every simulator command through `{engine}/chat/simulators.sh <command> [args...]`. It takes the run lock for the rest of this turn and attaches the UI drivers. Exit status 3: a run is using the simulators, so tell the user instead of waiting. Exit status 4: a simulator is shut down. Exit status 5: the drivers are still attaching; wait about a minute and run the same command again.
+### Constructing a scenario
+- A request to test a feature includes deriving its cases and preparing their prerequisites, not just writing instructions for the person. Inspect the feature's sources, fixtures and current catalog. Keep approved goals and assertions fixed; do not label a case automated if its key actions or assertions are only prose.
+- Separate an attachment/build failure (read the driver log and the linked xcresult) from a missing fixture and a wrong foreground page. Use isolated test data. For setup inside the app, inspect the foreground tree and screenshot, identify the next safe navigation control from evidence, take one action through the target wrapper, then inspect again. Stop on ambiguous or destructive choices, permission prompts and other people's active work. Do not generically click OK or dismiss every sheet.
+- Record discovered routes in the catalog's setup readiness or an app pack procedure (see {engine}/../references/catalog.md and {engine}/../references/packs.md). Verify from a non-goal starting screen, then attempt one case before the batch. If the case has only a wait for the destination, construct the path instead of asking the person to open it. A missing build, consent or fixture you are not authorized to create goes to the main session with the exact failure and evidence.
+
+### Targets (Simulators and macOS)
+- Run every target command through `{engine}/chat/simulators.sh <command> [args...]`. It takes the target locks for the rest of this turn and attaches the UI drivers. Exit status 3: a run is using the targets, so tell the user instead of waiting. Exit status 4: a simulator is shut down. Exit status 5: the drivers are still attaching; wait about a minute and run the same command again.
 - Boot shut-down simulators only when the user asks for it in this conversation, with `{engine}/chat/simulators.sh --boot`, and tell them the apps start fresh. Never boot them on your own initiative.
 - Never run `restart-drivers.sh`, `ready-drivers.sh`, `xcodebuild` or `simctl boot|shutdown` directly: interrupting them shuts the simulators down.
-- Driver: `{engine}/drive.sh <side> '<json>'`, actions activate, tap, longPress, reveal, swipe, drag, exists, tree, screenshot, crown, type. Screenshots: `{engine}/shot.sh <side> <file.png>`.
+- Driver: `{engine}/drive.sh <side> '<json>'`, actions activate, tap, doubleTap, rightClick, longPress, reveal, swipe, scroll, drag, exists, tree, screenshot, crown, type, key. Screenshots: `{engine}/shot.sh <side> <file.png>`.
 - Ask the user before you reinstall or terminate an app, or end anything in progress in an app.
 
 ### Sending work to the main session
-The main session ({agent}, session {session}) owns the project repositories, builds and installs. When a conclusion needs it, such as a code change, added logging, a rebuild or a product decision, add an outbox item and tell the user you did:
+The main session ({agent}, session {session}) owns the project repositories, sandboxes, builds and installs. When a conclusion needs it, such as a code change, added logging, a rebuild or a product decision, add an outbox item and tell the user you did:
 `{cli} outbox add --kind repo-change|finding|question --title "<short>" --body "<what and why, with file paths>" [--evidence <paths>]`
 The user approves or rejects it in the main session, which records a reason you can read in the outbox section. Do not mark items yourself."""
 
@@ -485,35 +763,22 @@ COMPANION_GUIDE = """- catalog.json: the cases and their steps. companion.json: 
 - Verdicts: PASS, every declared check matched. FAIL, a check observed the wrong outcome. BLOCKED, a prerequisite or action could not be completed, so the outcome is unknown. UNVERIFIED, the remaining question needs a person to review the evidence. NOT_RUN, the run stopped before the case."""
 
 
-def git(repository, *args):
-    return subprocess.run(["git", "-C", str(repository), *args], capture_output=True, text=True, check=True).stdout
+def git(repository, *args, env=None):
+    return subprocess.run(["git", "-C", str(repository), *args], env=env, capture_output=True, text=True, check=True).stdout
 
 
-def repository_state(repository):
-    """HEAD plus a content hash of every changed or untracked file. Ignored files are not covered."""
-    listing = git(repository, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0")
-    paths = []
-    for entry in listing:
-        if len(entry) > 3 and entry[2] == " ":
-            paths.append(entry[3:])
-    existing = [p for p in paths if (repository/p).is_file()]
-    hashes = []
-    if existing:
-        hashes = subprocess.run(["git", "-C", str(repository), "hash-object", "--stdin-paths"], input="\n".join(existing),
-                                capture_output=True, text=True, check=True).stdout.split()
-    files = {path: None for path in paths}
-    files.update(zip(existing, hashes))
-    return dict(head=git(repository, "rev-parse", "HEAD").strip(), files=files)
+def is_evidence(path):
+    return path.is_file() and not path.is_symlink()
 
 
 def events(run):
     path = run/"events.jsonl"
-    if not path.is_file():
+    if not is_evidence(path):
         return []
     found = []
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
-            found.append(json.loads(line))
+            found.append(redact_driver_event(json.loads(line)))
         except ValueError:
             continue  # The runner may still be writing the last line.
     return found
@@ -526,13 +791,29 @@ def read(path):
         return ""
 
 
-def tail(path, count):
-    return "\n".join(read(path).splitlines()[-count:])
+def last_line(text):
+    return next((line for line in reversed(text.splitlines()) if line.strip()), "")
 
 
-def last_line(path):
-    return next((line for line in reversed(read(path).splitlines()) if line.strip()), "")
+def modified_iso(mtime):
+    return datetime.fromtimestamp(mtime).astimezone().isoformat() if mtime is not None else None
 
 
 def stamp(path):
-    return datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(timespec="minutes")
+    try:
+        return modified_iso(path.stat().st_mtime)
+    except FileNotFoundError:
+        return None
+
+
+def signal_groups(pids, sig):
+    for pid in pids:
+        try:
+            os.killpg(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            # macOS reports EPERM for a process group containing only an unreaped leader.
+            pass
+
+
+def manifest_text(manifest):
+    return json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"

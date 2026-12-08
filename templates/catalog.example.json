@@ -16,6 +16,7 @@
         {
           "id": "home",
           "setup": true,
+          "readiness": {"routes": [{"from": "Profile", "layouts": [[{"identifier": "profile-heading"}, {"identifier": "home-tab"}]], "action": "tap", "control": {"identifier": "home-tab"}}]},
           "action": "Start on the app's home screen",
           "expected": "Home is visible",
           "checks": [{"on": "phone", "screen": "Home", "layouts": [[{"role": "Button", "label": "Settings"}]], "within": 15}]

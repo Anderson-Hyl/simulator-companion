@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulator companion: test a feature or bug on the iOS and watchOS simulators, outside the project.
+"""Simulator companion: test a feature or bug on iOS, iPadOS, watchOS simulators and macOS apps.
 
   companion workspaces                         list workspaces
   companion new NAME --project PATH [...]      create a workspace for one feature or bug
@@ -8,14 +8,18 @@
   companion stop WS                            stop the page's server
   companion cases WS                           list the automated cases
   companion run WS (CASE ... | --all)          run cases without the page; prints the run folder
-  companion env WS [RUN_DIR]                   shell exports for driving the simulators by hand
-  companion outbox [--session ID] add|list|mark ...
-  companion new-pack NAME                      start a pack for a project's probes and procedures
+  companion env WS [RUN_DIR]                   shell exports for driving the targets by hand
+  companion sandbox WS [ACTION] [...]          manage an external CoW build sandbox (status|create|env|diff|save-patch|apply|reset|clean)
+  companion outbox [--session ID] add|list|pull|mark ...
+  companion covers [list|forget KEY]           inspect or forget learned cover decisions
+  companion new-pack NAME                      start an app pack, shared by the app's workspaces
+  companion new-pack --workspace WS            start a workspace's feature pack, layered over its app pack
   companion doctor [WS]                        check the installation and a workspace
 
 WS is a workspace name (under the data folder) or a path.
 """
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -28,16 +32,13 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/"engine"), str(ROOT/"engine"/"chat")]
+import agents  # noqa: E402
 import handoff  # noqa: E402
 import paths  # noqa: E402
+import sandbox  # noqa: E402
 import simulator_lock  # noqa: E402
+import targets as target_specs  # noqa: E402
 import workspace as workspaces  # noqa: E402
-
-AGENTS = {
-    # Verified: kiro-cli 3.5. Other CLIs work through --chat-command with a non-interactive mode.
-    "kiro-cli": ["kiro-cli", "chat", "--no-interactive", "--trust-all-tools", "--trust-workspace", "--wrap", "never", "{prompt}"],
-}
-HOOK = Path.home()/".kiro"/"hooks"/"simulator-companion-handoff.json"
 
 
 def fail(message):
@@ -47,6 +48,26 @@ def fail(message):
 def runner(workspace, *args, **options):
     return subprocess.run([sys.executable, str(paths.ENGINE/"flow_runner.py"), *args],
                           env=dict(os.environ, COMPANION_WORKSPACE=str(workspace.directory)), **options)
+
+
+def _macos_accessibility_trusted():
+    """Query macOS TCC Accessibility trust without failing on unsupported systems."""
+    try:
+        lib = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        lib.AXIsProcessTrusted.restype = ctypes.c_bool
+        return bool(lib.AXIsProcessTrusted())
+    except OSError:
+        return None
+
+
+def _parse_kv(items, sep="="):
+    parsed = {}
+    for item in items or []:
+        if sep not in item:
+            raise ValueError(f"Expected KEY{sep}VALUE, got {item!r}.")
+        key, value = item.split(sep, 1)
+        parsed[key.strip()] = value.strip()
+    return parsed
 
 
 # Workspaces
@@ -69,20 +90,54 @@ def command_new(args):
         fail(f"The project {project} does not exist.")
     if args.pack and not (Path(args.pack).expanduser().is_dir() or (paths.PACKS/args.pack).is_dir()):
         fail(f"No pack {args.pack}. Create it with `companion new-pack {args.pack}` or pass a folder.")
-    command = json.loads(args.chat_command) if args.chat_command else AGENTS.get(args.agent)
+
+    agent_name = agents.normalize(args.agent) if args.agent else agents.detect_default_agent()
+    command = json.loads(args.chat_command) if args.chat_command else agents.command_for(agent_name)
     if not command:
-        fail(f"No command template for {args.agent}; pass --chat-command '[\"cli\", ..., \"{{prompt}}\"]'.")
-    config = dict(title=args.title or args.name, project=str(project), repositories=[str(project)],
-                  simulators={side: udid for side, udid in (("phone", args.phone), ("watch", args.watch)) if udid},
-                  chat=dict(agent=args.agent, command=command))
+        fail(f"No command template for {agent_name}; pass --chat-command '[\"cli\", ..., \"{{prompt}}\"]'.")
+
+    targets = {}
+    for side, bundle in (
+        ("phone", args.phone_bundle),
+        ("ipad", args.ipad_bundle),
+        ("ios", args.ios_bundle),
+        ("watch", args.watch_bundle),
+        ("mac", args.mac_bundle),
+    ):
+        if bundle:
+            targets[side] = bundle
+    for side, spec in _parse_kv(args.target).items():
+        if ":" not in spec:
+            fail(f"--target {side}={spec} must be SIDE=PLATFORM:BUNDLE_ID.")
+        platform, bundle = spec.split(":", 1)
+        targets[side] = bundle if side in target_specs.SHORTHANDS and target_specs.SHORTHANDS[side][0] == platform \
+            else {"platform": platform, "bundleId": bundle}
+    if targets:
+        target_specs.parse_targets(targets)
+
+    simulators = {side: udid for side, udid in (
+        ("phone", args.phone),
+        ("ipad", args.ipad),
+        ("ios", args.ios),
+        ("watch", args.watch),
+    ) if udid}
+    simulators.update(_parse_kv(args.simulator))
+
+    config = dict(
+        title=args.title or args.name,
+        project=str(project),
+        repositories=[str(project)],
+        simulators=simulators,
+        chat=dict(agent=agent_name, command=command),
+    )
+    config["chat"]["mode"] = agents.chat_settings(config["chat"], {})[0]
     if args.pack:
         config["pack"] = args.pack
     if args.session:
-        config["main"] = dict(agent=args.agent, session=args.session)
+        config["main"] = dict(agent=agent_name, session=args.session)
     (directory/"context").mkdir(parents=True)
     (directory/"runs").mkdir()
     (directory/workspaces.CONFIG).write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    targets = {side: bundle for side, bundle in (("phone", args.phone_bundle), ("watch", args.watch_bundle)) if bundle}
     catalog = dict(title=args.title or args.name, **({"ticket": args.ticket} if args.ticket else {}), targets=targets, cases={})
     (directory/"catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     shutil.copy(ROOT/"templates"/"main-session.md", directory/"context"/"main-session.md")
@@ -93,13 +148,53 @@ def command_new(args):
 
 def command_bind(args):
     workspace = workspaces.resolve(args.workspace)
-    workspace.config["main"] = dict(agent=args.agent or workspace.chat.get("agent", ""), session=args.session)
+    agent_name = agents.normalize(args.agent) if args.agent else workspace.chat.get("agent", "")
+    workspace.config["main"] = dict(agent=agent_name, session=args.session)
     workspace.save()
     handoff.open_outbox(args.session)
     seen = handoff.last_seen(args.session)
     print(f"{workspace.name} now sends its outbox to {args.session}."
           + (f" The hook last saw that session at {seen}." if seen else
              " The hook has not seen that session yet: it records the session at the next message sent there."))
+
+
+# Sandboxes
+
+def command_sandbox(args):
+    workspace = workspaces.resolve(args.workspace)
+    action = args.action or "status"
+    if action == "status":
+        info = sandbox.status(workspace)
+        if not info:
+            print(f"No sandbox exists for {workspace.name}. Create one with `companion sandbox {workspace.name} create`.")
+            return
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+    elif action == "create":
+        info = sandbox.create(workspace, force=args.force, apply_saved=not args.no_patches)
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+    elif action == "env":
+        print(sandbox.exports(workspace))
+    elif action == "diff":
+        text = sandbox.diff(workspace)
+        if text:
+            print(text, end="" if text.endswith("\n") else "\n")
+    elif action == "save-patch":
+        saved = sandbox.save_patch(workspace, args.target or "test-only.patch")
+        print(saved)
+    elif action == "apply":
+        if not args.target:
+            fail("Pass the patch file path: `companion sandbox <ws> apply <patch>`.")
+        info = sandbox.create(workspace, force=False)
+        sandbox.apply_patch_to(Path(info["source_root"]), args.target)
+        print(f"Applied {args.target} to {info['source_root']}.")
+    elif action == "reset":
+        sandbox.reset(workspace)
+        print(f"Reset {workspace.name} sandbox to host baseline.")
+    elif action == "clean":
+        removed = sandbox.clean(workspace)
+        print(f"Removed sandbox for {workspace.name}." if removed else f"No sandbox existed for {workspace.name}.")
+    else:
+        fail(f"Unknown sandbox action {action}.")
 
 
 # The page
@@ -128,7 +223,8 @@ def command_open(args):
         log = workspace.directory/".server.log"
         with log.open("w") as stream:
             process = subprocess.Popen([sys.executable, str(paths.ENGINE/"viewer"/"server.py"), str(workspace.directory), "--port", str(port)],
-                                       stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+                                       stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True,
+                                       env=dict(os.environ, **args.runtime_inputs))
         deadline = time.monotonic() + 20
         url = ""
         while time.monotonic() < deadline and not url:
@@ -166,13 +262,11 @@ def command_run(args):
     workspace = workspaces.resolve(args.workspace)
     sys.path.insert(0, str(paths.ENGINE/"viewer"))
     from server import Archive
-    archive = Archive(workspace)
-    if archive.catalog_error:
-        fail(archive.catalog_error)
     if bool(args.all) == bool(args.cases):
         fail("Name the cases to run, or pass --all.")
+    archive = Archive(workspace, defer_catalog=True, runtime_inputs=args.runtime_inputs)
     try:
-        run = archive.start(cases=None if args.all else args.cases)
+        run = archive.start(cases=None if args.all else args.cases, agent_repair=args.agent_repair)
     except (ValueError, RuntimeError) as error:
         fail(str(error))
     print(workspace.runs/run, flush=True)
@@ -192,6 +286,17 @@ def command_env(args):
 # Packs
 
 def command_new_pack(args):
+    if args.workspace:
+        # A feature pack: the workspace's own procedures and probes, layered over the app pack.
+        workspace = workspaces.resolve(args.workspace)
+        target = workspace.directory/"pack"
+        if target.exists():
+            fail(f"{target} already exists.")
+        shutil.copytree(ROOT/"templates"/"feature-pack", target)
+        print(target)
+        return
+    if not args.name:
+        fail("Name the app pack (`companion new-pack NAME`) or pass --workspace WS for a feature pack.")
     target = paths.PACKS/args.name
     if target.exists():
         fail(f"{target} already exists.")
@@ -212,46 +317,111 @@ def command_doctor(args):
     def note(text):
         print("note  " + text)
 
-    report(sys.version_info >= (3, 9), f"Python {sys.version.split()[0]}", "Python 3.9 or newer is needed.")
+    report(paths.runtime_supported(), f"Python {sys.version.split()[0]}", paths.PYTHON_REQUIREMENT)
     developer = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True)
     report(developer.returncode == 0, "Xcode: " + developer.stdout.strip(), "Install Xcode and run xcode-select.")
-    simctl = subprocess.run(["xcrun", "simctl", "list", "--json", "devices"], capture_output=True, text=True)
-    report(simctl.returncode == 0, "simctl answers", simctl.stderr.strip())
     report((paths.ENGINE/"driver"/"E2EDriver.xcodeproj").is_dir() or bool(shutil.which("xcodegen")),
            "UI driver project", "engine/driver/E2EDriver.xcodeproj is missing; run xcodegen generate in engine/driver.")
     on_path = shutil.which("companion")
     report(bool(on_path) and Path(on_path).resolve() == Path(__file__).resolve(), f"companion on PATH ({on_path})",
            "Run install.sh, or add ~/.local/bin to PATH.")
-    hook_ok = False
-    try:
-        hook_ok = str(paths.ENGINE/"chat"/"handoff.py") in HOOK.read_text()
-    except OSError:
-        pass
-    report(hook_ok, f"outbox hook ({HOOK})", "Run install.sh to install the hook that delivers the outbox.")
-    owner = simulator_lock.owner()
-    note(f"simulator lock held by PID {owner}" if owner else "simulator lock is free")
+
+    any_linked, linked, hooks, available = agents.doctor_summary(ROOT)
+    report(any_linked, f"agent skills linked ({', '.join(linked) or 'none'})", "Run ./install.sh to link skills and hooks.")
+    note(f"outbox hooks: {', '.join(hooks)}" if hooks else "outbox hooks: none (use `companion outbox pull`)")
+    note(f"agent CLIs on PATH: {', '.join(available) or 'none'}")
+
     if not args.workspace:
+        simctl = subprocess.run(["xcrun", "simctl", "list", "--json", "devices"], capture_output=True, text=True)
+        report(simctl.returncode == 0, "simctl answers", simctl.stderr.strip())
+        owner = simulator_lock.owner()
+        note(f"target lock held by PID {owner}" if owner else "target locks are free")
         sys.exit(1 if problems else 0)
 
     workspace = workspaces.resolve(args.workspace)
     print(f"\nWorkspace {workspace.directory}")
+    owner = simulator_lock.owner(simulator_lock.keys_for_workspace(workspace))
+    note(f"target lock held by PID {owner}" if owner else "target locks are free")
+
     listing = runner(workspace, "--list", capture_output=True, text=True)
     report(listing.returncode == 0, f"catalog: {len(listing.stdout.splitlines())} automated case(s)",
            (listing.stderr.strip().splitlines() or ["The catalog is invalid."])[-1])
     pack = workspace.pack
     if pack:
         report(pack.is_dir(), f"pack {pack}", "The pack folder does not exist.")
+    elif (paths.PACKS/workspace.name).is_dir():
+        note(f"a pack named {workspace.name} exists but is not bound; its routes and fixtures are not loaded. "
+             "Set the workspace's companion.json pack field to use it.")
+    if workspace.feature_pack:
+        note(f"feature pack {workspace.feature_pack}" + (" (layered over the app pack)" if pack else ""))
     for repository in workspace.repositories:
-        report((repository/".git").exists(), f"repository {repository}", "Not a git repository; repository changes cannot be detected.")
+        if not repository.exists():
+            report(False, f"repository {repository}", "The configured project folder does not exist.")
+            continue
+        root = sandbox.git_root(repository)
+        if root:
+            note_suffix = f" (git root: {root})" if root != repository else ""
+            report(True, f"repository {repository}{note_suffix}")
+        else:
+            note(f"repository {repository} is a non-git folder; side chat compares file metadata")
+
     try:
-        catalog = json.loads(workspace.catalog.read_text())
+        catalog = json.loads(workspace.catalog.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         catalog = {}
+    if listing.returncode == 0:
+        from flow_runner import apply_pack_navigation
+        case_ids = [line.split()[0] for line in listing.stdout.splitlines()]
+        if any(catalog['cases'][key]['method'] == 'simulator' for key in case_ids):
+            apply_pack_navigation(catalog, workspace.pack_layers)
+        for case_id in case_ids:
+            for step in catalog.get("cases", {}).get(case_id, {}).get("steps", []):
+                if step.get("setup") and not (step.get("commands") or step.get("procedure")):
+                    rule = step.get('readiness', {})
+                    if rule.get('entries') or rule.get('routes'):
+                        note(f"{case_id}/{step['id']}: navigation routes available")
+                    elif 'routes' in rule:
+                        note(f"{case_id}/{step['id']}: exact destination tab discovery; provide pack routes for other entry points")
+                    else:
+                        note(f"{case_id}/{step['id']}: observation-only prerequisite; verify environment fixture or supply a navigation path.")
+    raw_targets = catalog.get("targets") or {}
+    parsed_targets = {}
+    if not raw_targets:
+        note("no targets declared in catalog.json yet")
+    else:
+        try:
+            parsed_targets = target_specs.parse_targets(raw_targets)
+        except ValueError as error:
+            report(False, f"targets: {error}")
+
+    uses_simulators = any(spec.uses_simulator for spec in parsed_targets.values())
     devices = {}
-    if simctl.returncode == 0:
-        devices = {d["udid"]: d for group in json.loads(simctl.stdout)["devices"].values() for d in group}
-    for side, bundle in (catalog.get("targets") or {}).items():
-        udid = os.environ.get(side.upper() + "_UDID") or workspace.simulators.get(side)
+    if uses_simulators:
+        simctl = subprocess.run(["xcrun", "simctl", "list", "--json", "devices"], capture_output=True, text=True)
+        report(simctl.returncode == 0, "simctl answers", simctl.stderr.strip())
+        if simctl.returncode == 0:
+            devices = {d["udid"]: d for group in json.loads(simctl.stdout)["devices"].values() for d in group}
+
+    checked_macos_ax = False
+    for side, spec in parsed_targets.items():
+        if not spec.uses_simulator:
+            located = subprocess.run(["mdfind", f"kMDItemCFBundleIdentifier == '{spec.bundle_id}'"],
+                                     capture_output=True, text=True)
+            app_paths = [line for line in located.stdout.splitlines() if line.strip()]
+            if app_paths:
+                report(True, f"{side} macOS app {spec.bundle_id} ({app_paths[0]})")
+            else:
+                note(f"{side} macOS app {spec.bundle_id} not indexed by Spotlight yet (launch or install before running)")
+            if not checked_macos_ax:
+                checked_macos_ax = True
+                trusted = _macos_accessibility_trusted()
+                if trusted is True:
+                    report(True, "macOS Accessibility permission enabled")
+                elif trusted is False:
+                    note("macOS Accessibility permission is not enabled for this host process; grant it in System Settings -> Privacy & Security -> Accessibility before driving macOS UI")
+            continue
+
+        udid = os.environ.get(f"{spec.env_prefix}_UDID") or workspace.simulators.get(side)
         if not udid:
             note(f"{side}: no simulator set; the runner picks the one booted match")
             continue
@@ -259,13 +429,27 @@ def command_doctor(args):
         report(bool(device), f"{side} simulator {udid}" + (f" · {device['name']} · {device['state']}" if device else ""),
                "No simulator with this UDID; fix simulators in companion.json.")
         if device and device["state"] == "Booted":
-            installed = subprocess.run(["xcrun", "simctl", "get_app_container", udid, bundle], capture_output=True, text=True)
-            report(installed.returncode == 0, f"{side} app {bundle} installed", "Build and install the app on this simulator.")
+            installed = subprocess.run(["xcrun", "simctl", "get_app_container", udid, spec.bundle_id],
+                                       capture_output=True, text=True)
+            report(installed.returncode == 0, f"{side} app {spec.bundle_id} installed",
+                   "Build and install the app on this simulator.")
         elif device:
-            note(f"{side} simulator is {device['state']}; boot it before running (booting starts its apps fresh)")
+            note(f"{side} simulator is {device['state']}; a run boots it automatically (booting starts its apps fresh)")
+
+    box = sandbox.status(workspace)
+    note(f"sandbox active at {box['source_root']} (baseline {box['baseline_commit'][:8]})" if box
+         else f"no build sandbox active (create with `companion sandbox {workspace.name} create` when test-only patches are needed)")
+
+    mode, _, _, _, ask_error = agents.chat_settings(workspace.chat, workspace.main)
+    note(f"side chat mode: {mode}")
+    if ask_error:
+        if mode == "ask":
+            report(False, "side chat Ask is unavailable", ask_error)
+        else:
+            print(f"warn  side chat is in Operate; Ask is unavailable. {ask_error}")
     command = workspace.chat.get("command") or []
     if command:
-        report(bool(shutil.which(command[0])), f"side chat CLI {command[0]}", f"{command[0]} is not on PATH.")
+        report(bool(shutil.which(command[0])), f"side chat Operate CLI {command[0]}", f"{command[0]} is not on PATH.")
     session = workspace.main.get("session")
     if session:
         seen = handoff.last_seen(session)
@@ -278,10 +462,31 @@ def command_doctor(args):
     sys.exit(1 if problems else 0)
 
 
+def command_covers(args):
+    import covering_resolver
+    if args.action == "forget":
+        if not args.key:
+            fail("pass the key shown by `companion covers`")
+        covering_resolver.forget(args.key)
+        print(f"Forgot {args.key}")
+        return
+    items = covering_resolver.entries()
+    if not items:
+        print(f"No learned covers in {covering_resolver._store_path()}.")
+        return
+    for key, entry in items:
+        control = entry.get("control") or {}
+        print(f"{key}  {entry.get('kind', '?')}  {control}  uses={entry.get('uses', 0)}  {entry.get('reason', '')}")
+
+
 def main():
+    if not paths.runtime_supported():
+        fail(paths.PYTHON_REQUIREMENT)
+    runtime_inputs = paths.take_runtime_inputs()
     parser = argparse.ArgumentParser(prog="companion", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("workspaces").set_defaults(handler=command_workspaces)
+
     new = commands.add_parser("new")
     new.add_argument("name")
     new.add_argument("--project", required=True, help="The repository under test; read, never written")
@@ -289,46 +494,80 @@ def main():
     new.add_argument("--ticket")
     new.add_argument("--pack", help="Pack name or folder with probes and procedures")
     new.add_argument("--phone", help="Phone simulator UDID")
+    new.add_argument("--ipad", help="iPad simulator UDID")
+    new.add_argument("--ios", help="iOS simulator UDID (iPhone or iPad)")
     new.add_argument("--watch", help="Watch simulator UDID")
     new.add_argument("--phone-bundle", help="Phone app bundle ID")
+    new.add_argument("--ipad-bundle", help="iPad app bundle ID")
+    new.add_argument("--ios-bundle", help="iOS universal app bundle ID")
     new.add_argument("--watch-bundle", help="Watch app bundle ID")
-    new.add_argument("--agent", default="kiro-cli", help="Agent CLI for the side chat")
+    new.add_argument("--mac-bundle", help="macOS app bundle ID")
+    new.add_argument("--target", action="append", default=[], help="Custom target SIDE=PLATFORM:BUNDLE_ID (repeatable)")
+    new.add_argument("--simulator", action="append", default=[], help="Custom simulator SIDE=UDID (repeatable)")
+    new.add_argument("--agent", help="Agent CLI for the side chat (agy, claude, codex, kiro-cli, pi)")
     new.add_argument("--chat-command", help="JSON command template with {prompt}, for another CLI")
     new.add_argument("--session", help="Main session ID to bind now")
     new.add_argument("--dir", help="Create the workspace here instead of the data folder")
     new.set_defaults(handler=command_new)
+
     bind = commands.add_parser("bind")
     bind.add_argument("workspace")
     bind.add_argument("--session", required=True)
     bind.add_argument("--agent")
     bind.set_defaults(handler=command_bind)
+
+    sbx = commands.add_parser("sandbox")
+    sbx.add_argument("workspace")
+    sbx.add_argument("action", nargs="?", default="status",
+                     choices=["status", "create", "env", "diff", "save-patch", "apply", "reset", "clean"])
+    sbx.add_argument("target", nargs="?", help="Patch name for save-patch, or patch file path for apply")
+    sbx.add_argument("--force", action="store_true", help="Recreate the sandbox from the current host tree")
+    sbx.add_argument("--no-patches", action="store_true", help="Skip auto-applying <workspace>/patches/*.patch on create")
+    sbx.set_defaults(handler=command_sandbox)
+
     opening = commands.add_parser("open")
     opening.add_argument("workspace")
     opening.add_argument("--port", type=int)
     opening.add_argument("--no-browser", action="store_true")
     opening.set_defaults(handler=command_open)
+
     stopping = commands.add_parser("stop")
     stopping.add_argument("workspace")
     stopping.set_defaults(handler=command_stop)
+
     cases = commands.add_parser("cases")
     cases.add_argument("workspace")
     cases.set_defaults(handler=command_cases)
+
     running = commands.add_parser("run")
     running.add_argument("workspace")
     running.add_argument("cases", nargs="*")
     running.add_argument("--all", action="store_true")
+    running.add_argument("--agent-repair", action="store_true",
+                         help="Allow the configured agent to see run evidence and drive live targets during setup")
     running.set_defaults(handler=command_run)
+
     environment = commands.add_parser("env")
     environment.add_argument("workspace")
     environment.add_argument("run_dir", nargs="?")
     environment.set_defaults(handler=command_env)
-    commands.add_parser("outbox", help="add|list|mark items; see `companion outbox --help`")
+
+    commands.add_parser("outbox", help="add|list|pull|mark items; see `companion outbox --help`")
+
+    covers = commands.add_parser("covers", help="inspect or forget learned cover decisions")
+    covers.add_argument("action", nargs="?", default="list", choices=["list", "forget"])
+    covers.add_argument("key", nargs="?")
+    covers.set_defaults(handler=command_covers)
+
     pack = commands.add_parser("new-pack")
-    pack.add_argument("name")
+    pack.add_argument("name", nargs="?", help="App pack name, shared by the app's workspaces")
+    pack.add_argument("--workspace", help="Create the workspace's feature pack (<workspace>/pack) instead")
     pack.set_defaults(handler=command_new_pack)
+
     doctor = commands.add_parser("doctor")
     doctor.add_argument("workspace", nargs="?")
     doctor.set_defaults(handler=command_doctor)
+
     if sys.argv[1:2] == ["outbox"]:
         # Passed through whole, so `outbox --session ID mark ...` keeps handoff.py's own options.
         try:
@@ -336,6 +575,7 @@ def main():
         except ValueError as error:
             fail(str(error))
     args = parser.parse_args()
+    args.runtime_inputs = runtime_inputs
     try:
         args.handler(args)
     except ValueError as error:

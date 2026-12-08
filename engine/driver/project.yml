@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     iOS: "17.0"
     watchOS: "10.0"
+    macOS: "14.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -31,6 +32,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.simulator-companion.hostwatch
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKWatchOnly: YES
+  HostMac:
+    type: application
+    platform: macOS
+    sources: [HostMac]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.simulator-companion.hostmac
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
   PhoneDriverUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -51,6 +61,18 @@ targets:
       base:
         TEST_TARGET_NAME: HostWatch
         PRODUCT_BUNDLE_IDENTIFIER: dev.simulator-companion.watchdriver
+  MacDriverUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [MacDriverUITests, Shared]
+    dependencies:
+      - target: HostMac
+    settings:
+      base:
+        TEST_TARGET_NAME: HostMac
+        PRODUCT_BUNDLE_IDENTIFIER: dev.simulator-companion.macdriver
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
 schemes:
   PhoneDriver:
     build:
@@ -66,3 +88,10 @@ schemes:
         WatchDriverUITests: [test]
     test:
       targets: [WatchDriverUITests]
+  MacDriver:
+    build:
+      targets:
+        HostMac: all
+        MacDriverUITests: [test]
+    test:
+      targets: [MacDriverUITests]

@@ -1,16 +1,16 @@
 """Probes for <project>: whether a prerequisite holds, and evidence of a step's outcome. See references/packs.md."""
 import sys
 
-from packkit import answer, has, tree
+from packkit import answer, has, primary_side, tree
 
 
 def readiness(name, case, step):
     """("ready" | "missing" | "conflict" | "pending", detail). Name the cause when something is missing."""
-    if name == "phone-home":
-        snapshot = tree("phone")
-        if has(snapshot, "Settings"):
-            return "ready", "The phone shows the home screen."
-        return "missing", "The phone is not on the home screen."
+    if name == "home":
+        side = primary_side()
+        if has(tree(side), "Settings"):
+            return "ready", f"The {side} shows the home screen."
+        return "missing", f"The {side} is not on the home screen."
     raise ValueError(f"Unknown readiness probe {name}.")
 
 
